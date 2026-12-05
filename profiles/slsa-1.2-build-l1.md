@@ -12,3 +12,5 @@
 可使用生态或消费者接受的格式。选择 [SLSA Build Provenance](https://slsa.dev/spec/v1.2/build-provenance) 与 [in-toto Statement v1](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md) 时，核对 Statement 的 `_type`、`predicateType`、`subject` 名称和摘要以及 `predicate` 内容。定位 `buildDefinition.buildType`、`externalParameters`、`runDetails.builder.id` 或按规范说明 L1 可省略的字段和等效说明。其他格式按原文核对信息等价和生态或消费者接受情况。L1 的检查不要求数字签名、托管构建平台或构建隔离。客户追加要求与 SLSA 的 L1 义务分别列明。
 
 明确配套的交付产物和声明绑定失败时，按 Provenance Exists 阻断。若无法确定该声明是否属于本次审查对象，保留缺证。反馈定位到实际路径与声明条目，记录计算值和声明值，要求从正确候选的构建输出重新取得匹配的原件。
+
+审查已经发生的外部构建时，将该次流水线执行记录或其他可核实的等效记录绑定到产物及声明。确定性重建可佐证配方和字节的对应关系，不能单独证明历史构建。受控验收可直接观察本次构建及输出，保留执行身份、运行条件和输出引用。实际分发需要单独的消费者视图或可核实等效证据。
