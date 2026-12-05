@@ -1,6 +1,6 @@
 # HL7 FHIR Bulk Data Access STU3 · NDJSON 交付
 
-配置 ID 为 `fhir-bulk-data-stu3-ndjson`。范围为 [Bulk Data Output File Request](https://hl7.org/fhir/uv/bulkdata/en/export.html#bulk-data-output-file-request) 的输出交付及 [NDJSON 序列化 §3.1](https://github.com/ndjson/ndjson-spec#31-serialization)。完整的 Bulk Data 实现符合性另核查其他义务。
+配置 ID 为 `fhir-bulk-data-stu3-ndjson`。范围为 [Bulk Data Output File Request](https://hl7.org/fhir/uv/bulkdata/STU3/en/export.html#bulk-data-output-file-request) 的输出交付及 [NDJSON 序列化 §3.1](https://github.com/ndjson/ndjson-spec#31-serialization)。完整的 Bulk Data 实现符合性另核查其他义务。
 
 | 来源 | 专用交付物与判据 |
 |---|---|
