@@ -1,0 +1,14 @@
+# SLSA v1.2 Build L1 配置
+
+配置 ID 为 `slsa-1.2-build-l1`。对象是特定交付产物和它的来源声明。依据 [SLSA v1.2 Build: Requirements for producing artifacts](https://slsa.dev/spec/v1.2/build-requirements) 的 Producer 与 Provenance Exists 要求。核对实际生产者、构建平台及使用生态，并在记录中写明覆盖的义务。完整等级声明还须核对标准列出的所有适用要求，包括通用安全实践；本配置的产物及来源检查本身只支持已审查义务。
+
+| 检查项及依据 | 审查方法 |
+|---|---|
+| Producer，平台与流程 | 从构建配置、流水线记录或观察到的构建确认所用平台和实际流程。确认构建以一致方式产生包和来源记录。生态要求维护额外配置时核对该配置。 |
+| Provenance Exists，产生及描述 | 核查构建过程生成了描述该产物来源的记录。确认其中有用于说明如何构建的信息，如构建平台、过程和适用的顶层输入。L1 按原文的尽力提供原则处理可省略字段。来源声明文件的存在本身无法证明构建过程生成了它。 |
+| Provenance Exists，产物识别 | 使用实际产物字节重新计算候选摘要，在声明输出中定位同一产物并逐字比对摘要。名称相同不能证明是同一产物。 |
+| Producer，分发 | 核对消费者是否能按已有交付途径获得与产物配套的声明。可用下载记录、版本发布目录或生态的来源接口等实际证据。仅评审方没有收到声明时，先标为缺证。若证实实际交付未分发声明，则记录标准义务违约。 |
+
+可使用生态或消费者接受的格式。选择 [SLSA Build Provenance](https://slsa.dev/spec/v1.2/build-provenance) 与 [in-toto Statement v1](https://github.com/in-toto/attestation/blob/main/spec/v1/statement.md) 时，核对 Statement 的 `_type`、`predicateType`、`subject` 名称和摘要以及 `predicate` 内容。定位 `buildDefinition.buildType`、`externalParameters`、`runDetails.builder.id` 或按规范说明 L1 可省略的字段和等效说明。其他格式按原文核对信息等价和生态或消费者接受情况。L1 的检查不要求数字签名、托管构建平台或构建隔离。客户追加要求与 SLSA 的 L1 义务分别列明。
+
+明确配套的交付产物和声明绑定失败时，按 Provenance Exists 阻断。若无法确定该声明是否属于本次审查对象，保留缺证。反馈定位到实际路径与声明条目，记录计算值和声明值，要求从正确候选的构建输出重新取得匹配的原件。
