@@ -11,6 +11,7 @@
 | `checks[]` | 每项含 `requirement`（义务 ID）、`status`（`pass`、`fail`、`insufficient_evidence` 或 `not_applicable`）、`evidence[]`（通过或失败时必有原件引用）、`reason`。每个必验或待确认义务都须有检查结论。 |
 | `checks[].evidence_sufficiency` | 每个必验项记录 `status`（`sufficient` 或 `insufficient`）、`covered`（已证范围）、`reasoning`（依据、关键覆盖及观察如何支撑结论）、`gaps[]`（未解决且会影响判定的缺口）。必验项给出通过时，状态必须为 `sufficient` 且 `gaps[]` 为空。 |
 | `evidence_conflicts[]` | 影响必验结论的证据矛盾，无矛盾时为空数组。每项含发现 `id`、`requirement`、`status`（`open` 或 `closed`）、`supporting[]` 和 `contrary[]` 原件引用、`reason` 及 `closure_evidence[]`。 |
+| `retest` | 复验有原始运行的行为违约或代码缺陷时填写。引用初审和受审的[结构化复验记录](#运行类发现的关闭校验)。 |
 | `decision`、`findings[]` | 总体判定及全部阻断项。每项含唯一 `id`、`kind`（阻断判定值）、`category`（归因类别）、`location`（文件字段、轨迹步骤或缺失材料应提供的位置）、`basis`（条款、项目判据或约定）、`observed`、`impact`、`fix`。涉及具体义务时填写 `requirement`。按下文填写 `evidence[]` 或 `attribution`。 |
 | `release_eligibility` | 评估技术放行时填写。总体判定为 `pass` 才能填 `eligible`，其余判定填 `blocked`，包括必需的送审格式不合格。 |
 | `release_authorization` | 涉及实际放行时记录授权人、对象、范围、时间及依据。涉及放行但缺少授权凭据时填 `null`。仅作符合性检查时可省略。 |
@@ -103,3 +104,21 @@ v1 归档检查会明确标注归因未校验。用旧证据作当前决定时�
 | 审查结论 | 逐项记录 `closed` 或 `open`、审查人及理由。初审发现不成立时引用足以推翻原判定的核实证据。当前决定回链复验索引，并按所有当前必验项重新判断技术门槛。 |
 
 关闭须由实际观察或其他适用的有效证据解决相应缺口。修复记录和结果汇总可用于导航，仍需定位证据。复验未完成或影响范围仍待查明时，将相关项保留为 `open`。初审结论继续作为历史记录。
+
+### 运行类发现的关闭校验
+
+用当前正式记录的 `retest` 关联有原始运行的行为违约或代码缺陷。审查者选定原始 `assessment.json` 和经批准的复验计划。用初审文件调用校验器，即使当前记录遗漏 `retest` 也会报错。初审中的这两类发现须全部在记录中保留各自状态。
+
+```sh
+python3 scripts/validate_assessment.py /path/to/submission-root \
+  --record review/assessment.json --retest-for review/initial-assessment.json
+```
+
+| 位置 | 结构与核对条件 |
+|---|---|
+| `retest` | `prior` 为同一初审文件的相对路径。`findings[]` 每项含初审 `id`、`status`、`plan`、`diagnosis` 及 `runs`。开放项的检查仍为失败或缺证，`diagnosis` 可以留待补录。关闭项须有通过检查及完整的诊断和复验。 |
+| `plan` | 引用已批准并列入 `scope_review.sources` 的本地 JSON 对象。含 `finding_id`、`target`、`original_target`（初审运行对象内的目标指针）、`fixed_candidate`、`diagnostic_supplements[]`、`retest_supplements[]`、`versions`、`scenarios`。`versions` 按材料名称映射到批准制品或配置的 SHA-256，包括需固定的依赖。`scenarios` 每项含 `inputs`、`expected`，其中 `original` 必须与初审批准的原触发和输出一致。 |
+| `diagnosis`、`runs.<场景>` | 各含 `execution` 和 `supplements`。`execution` 沿用[原始运行定位格式](#失败归因)，另加运行对象内的 `target`、`verifier` 指针。诊断使用原候选并能复现原错误，可以取自初审运行或新的有追踪复现。复验使用新执行、修复候选和批准的场景。 |
+| `supplements` | 材料名称映射到本地 JSON 对象引用。每个对象含 `kind`、`payload`、`binding`。`binding` 含 `run_id`、`candidate`、`target`、`verifier`、`receipt`（原运行对象引用）、`observation`（运行对象内的原观察指针）和 `receipt_sha256`（收据文件字节摘要）。按版本控制的材料在 `payload` 中提供 `artifact`（本地相对路径）和 `sha256`。 |
+
+校验器逐件比较绑定字段，核实原触发及其他批准场景的新运行，从原件重算输出并核对版本摘要。同一个制品修部署配置时，至少一项有前后证据的配置或组件摘要必须不同。归因可以随着补证完善，验收仍按新运行的实际结果决定是否关闭。审查者继续核实冻结计划的批准依据、原件真实性、诊断充分性及受影响场景是否选全。

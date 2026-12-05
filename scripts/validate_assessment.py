@@ -163,11 +163,14 @@ class Validator:
             self.reference(item, f"{location}/{index}")
 
     def local_json_value(self, reference):
+        return self.local_json_snapshot(reference)[0]
+
+    def local_json_snapshot(self, reference):
         if not isinstance(reference, str):
             raise ValueError("supply a local JSON file path with an exact field pointer")
         name, _, pointer = reference.partition("#")
-        record = read_attribution_json(review_path(self.root, name).read_text(encoding="utf-8"))
-        return pointer_value(record, pointer)
+        raw = review_path(self.root, name).read_bytes()
+        return pointer_value(read_attribution_json(raw.decode("utf-8")), pointer), sha256(raw).hexdigest()
 
     def indexed(self, value, location, field):
         seen = set()
@@ -259,6 +262,9 @@ class Validator:
         if not isinstance(execution, dict):
             raise ValueError("supply execution with receipt, run_id, candidate, observation, inputs and output field pointers")
         receipt = self.local_json_value(execution.get("receipt"))
+        return self.observe_receipt(execution, approved, candidate, receipt)
+
+    def observe_receipt(self, execution, approved, candidate, receipt):
         run_id = pointer_value(receipt, execution.get("run_id"))
         if not isinstance(run_id, str) or not run_id.strip():
             raise ValueError("bind the raw observation to an identified execution")
@@ -403,7 +409,7 @@ class Validator:
                 self.expect(checks.get(requirement) in BLOCKERS[:2] and kind in BLOCKERS[:2] and linked == requirement, where,
                             "open conflict requires a blocking check and matching finding")
 
-    def validate(self, value):
+    def validate(self, value, *, retest_for=None):
         record = self.obj(value, "")
         version = record.get("schema_version")
         expected_version = 1 if self.historical_v1 else 2
@@ -416,8 +422,9 @@ class Validator:
         checks = self.checks(record.get("checks"), obligations)
         sources = record.get("scope_review")
         sources = sources.get("sources") if isinstance(sources, dict) else None
+        sources = sources if isinstance(sources, list) else []
         findings = self.findings(record.get("findings"), obligations, {
-            "candidate": scope.get("candidate"), "sources": sources if isinstance(sources, list) else [],
+            "candidate": scope.get("candidate"), "sources": sources,
         })
         self.conflicts(record.get("evidence_conflicts"), obligations, checks, findings)
 
@@ -451,12 +458,21 @@ class Validator:
                         "authorization candidate differs from the reviewed candidate")
 
 
+        if not self.historical_v1 and ("retest" in record or retest_for is not None):
+            from validate_retest import RetestValidator
+
+            RetestValidator(self, sources, checks, scope.get("candidate")).validate(record.get("retest"), retest_for)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="submission root")
     parser.add_argument("--record", default="review/assessment.json", help="record path relative to root")
     parser.add_argument("--historical-v1", action="store_true", help="inspect a v1 archive without current attribution checks")
+    parser.add_argument("--retest-for", help="require a retest ledger for this initial v2 assessment path relative to root")
     args = parser.parse_args()
+    if args.historical_v1 and args.retest_for is not None:
+        parser.error("--retest-for requires current version 2 validation")
     root = args.root.resolve()
     try:
         record = read_json(review_path(root, args.record))
@@ -464,7 +480,7 @@ def main():
         print(f"{args.record}: {error}", file=sys.stderr)
         return 1
     validator = Validator(root, historical_v1=args.historical_v1)
-    validator.validate(record)
+    validator.validate(record, retest_for=args.retest_for)
     if validator.errors:
         print("\n".join(validator.errors), file=sys.stderr)
         return 1
