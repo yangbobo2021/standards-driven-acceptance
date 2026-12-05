@@ -7,6 +7,8 @@
 | [`dicom-ps3.2-2026c-dimse-statement`](dicom-ps3.2-2026c-dimse-statement.md) | DICOM DIMSE 面向集成方的符合性声明及附录 N。 |
 | [`epub-a11y-1.1-discoverability`](epub-a11y-1.1-discoverability.md) | 最终 EPUB 包内的可发现性元数据。 |
 | [`slsa-1.2-build-l1`](slsa-1.2-build-l1.md) | SLSA v1.2 Build L1 的产物来源生成、描述、分发和绑定检查。 |
+| [`fhir-bulk-data-stu3-ndjson`](fhir-bulk-data-stu3-ndjson.md) | HL7 批量导出的 NDJSON 响应及原始记录格式。 |
+| [`rfc7464-json-seq`](rfc7464-json-seq.md) | RFC 7464 的 JSON Text Sequence 表示和媒体类型。 |
 
 增加标准或扩大配置范围时应给出以下信息。
 
