@@ -1,6 +1,6 @@
 # EPUB Accessibility 1.1 · 可发现性元数据
 
-配置 ID 为 `epub-a11y-1.1-discoverability`。适用于 EPUB 成品的可发现性审查，覆盖 [EPUB Accessibility 1.1 §2.2–2.3](https://www.w3.org/TR/2024/REC-epub-a11y-11-20241017/#sec-discoverability)。§3 可访问出版物及等级声明需要另外核查。
+配置 ID 为 `epub-a11y-1.1-discoverability`。适用于 EPUB 成品的可发现性审查，覆盖 [EPUB Accessibility 1.1 §2.2–2.3](https://www.w3.org/TR/2024/REC-epub-a11y-11-20241017/#sec-discovery)。§3 可访问出版物及等级声明需要另外核查。
 
 ## 专用交付物
 
