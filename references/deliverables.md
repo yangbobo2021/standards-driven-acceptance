@@ -24,6 +24,12 @@ acceptance/
 | `results.json` | `candidate_id`、`baseline_sha256`、`plan_sha256`、`summary`（`planned`、`executed`、`passed` 为整数）和 `checks[]`。每项含 `id`、`status`（`passed`、`failed`、`not_run`）、`observation` 和 `evidence[]`。每个证据引用含 `path`、`sha256`、`locator`（运行编号、检查编号或可定位的段落）。已执行项须有与实际检查相符的证据。 |
 | `defects.json` | 数组。每项包括 `id`、`check_ids[]`、`status`、`observed`、`impact` 和 `retest`。首轮失败须可追溯，关闭缺陷需引用同一判据的有效复验证据。 |
 
+## 冻结、送审和复验
+
+- 按[设计复核规约](evidence-sufficiency.md#冻结计划前)将目标错误与可区分的检查写入计划或随计划冻结的设计记录。独立记录时在 `plan.json` 中引用位置和身份。
+- `submission.json` 和 `results.json` 可共同作为[实际证据索引](deliverable-plan.md#送审时建立实际证据索引)。以计划检查 ID 对齐，在结果中说明缺项、拆分、替代及其他差异。无法由现有字段表达时，可在 `submission.json` 中引用补充索引。
+- 按[复验记录约定](assessment-record.md#复验与关闭)从新的 `review/decision.json` 回链复验索引。已有 `defects.json` 可承载等价的复验关联。证据不足也可能产生需复验的审查项，据实归档为缺证或设计问题。
+
 ## 审查质量判据
 
 1. **材料完整。** 检查必需文件、字段类型、唯一标识、引用解析、已知来源和摘要。必需字段格式有误，定位到该字段。能审查的其余材料可继续核对。
