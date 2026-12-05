@@ -11,6 +11,14 @@
 | [`slsa-1.2-build-l1`](slsa-1.2-build-l1.md) | SLSA v1.2 Build L1 的产物来源生成、描述、分发和绑定检查。 |
 | [`fhir-bulk-data-stu3-ndjson`](fhir-bulk-data-stu3-ndjson.md) | HL7 批量导出的 NDJSON 响应及原始记录格式。 |
 | [`rfc7464-json-seq`](rfc7464-json-seq.md) | RFC 7464 的 JSON Text Sequence 表示和媒体类型。 |
+| [`gb-t-25000-51-2016`](gb-t-25000-51-2016.md) | RUSP 产品、用户说明与测试文档。 |
+| [`iso-iec-25051-2014`](iso-iec-25051-2014.md) | 就绪可用软件产品及测试文档评价。 |
+| [`iso-iec-25023-2016`](iso-iec-25023-2016.md) | 质量测量定义、来源、计算和项目门槛。 |
+| [`iso-iec-ieee-29119-2-2021`](iso-iec-ieee-29119-2-2021.md) | 测试策略、监控和测试完成记录。 |
+| [`owasp-asvs-5-0`](owasp-asvs-5-0.md) | 应用安全要求矩阵和逐条验证证据。 |
+| [`wcag-2.2`](wcag-2.2.md) | 完整流程、可访问性准则矩阵和声明范围。 |
+| [`nasa-std-8739-8b`](nasa-std-8739-8b.md) | 关键性、保证任务及 MC/DC 证据审查。 |
+| [`faa-ac-20-115d`](faa-ac-20-115d.md) | DO-178C 及按需 DO-333 的证据索引和缺口审查。 |
 
 增加标准或扩大配置范围时应给出以下信息。
 
