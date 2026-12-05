@@ -12,12 +12,12 @@ acceptance/
     decision.json     审查人生成的独立意见
 ```
 
-结构化文件使用 UTF-8 JSON。提交包引用使用包内相对路径，解析后的文件仍在包内。结构化记录、候选和原始证据可以是外部原件的受控副本，保留可核实的来源。已有材料可映射进此结构，保留原件。目录和字段是 Skill 的交付约定。
+结构化文件使用 UTF-8 JSON。提交包引用使用包内相对路径，解析后的文件仍在包内。结构化记录、候选和原始证据可以是外部原件的受控副本，保留可核实的来源。已有材料可映射进此结构，保留原件。时间采用带时区的 ISO 8601。目录和字段是 Skill 的交付约定。
 
 | 文件 | 必需字段与内容 |
 |---|---|
 | `baseline.json` | `schema_version` 为整数 1，`profile`、`scope`（明确边界的文本）、`sources[]`、`requirements[]`、`release_rule`。每个来源含 `id`、`kind`（`standard`、`informative`、`project`）、`reference`。每条要求含唯一 `id`、可追溯的 `source_ids[]`、`disposition`（`required`、`not_applicable`、`unassessed`）及 `criterion`。对非必验项或标准覆盖范围之外的声明，附理由。 |
-| `plan.json` | `id`、`baseline_sha256`、`environment` 对象及 `checks[]`。每项含唯一 `id`、`requirement_ids[]`、`method`、`preconditions`、`operation`、`expected`、`evidence_required` 和 `role`。该范围的每条必验要求至少对应一个已定义的检查。 |
+| `plan.json` | `id`、`baseline_sha256`、`freeze`（含 `at` 和 `basis`）、`environment` 对象及 `checks[]`。每项含唯一 `id`、`requirement_ids[]`、`method`、`preconditions`、`operation`、`expected`、`evidence_required` 和 `role`。该范围的每条必验要求至少对应一个已定义的检查。 |
 | `submission.json` | `id`、`candidate`（含 `id` 和至少一项 `artifacts[]`，各含 `path`、`sha256`）、`baseline_sha256`、`plan_sha256`、指向 `results.json` 的 `results` 和指向 `defects.json` 的 `defects`。SHA-256 为对文件原始字节计算的 64 位小写十六进制字符串。 |
 | `results.json` | `candidate_id`、`baseline_sha256`、`plan_sha256`、`summary`（`planned`、`executed`、`passed` 为整数）和 `checks[]`。每项含 `id`、`status`（`passed`、`failed`、`not_run`）、`observation` 和 `evidence[]`。每个证据引用含 `path`、`sha256`、`locator`（运行编号、检查编号或可定位的段落）。已执行项须有与实际检查相符的证据。 |
 | `defects.json` | 数组。每项包括 `id`、`check_ids[]`、`status`、`observed`、`impact` 和 `retest`。首轮失败须可追溯，关闭缺陷需引用同一判据的有效复验证据。 |
@@ -25,7 +25,7 @@ acceptance/
 ## 审查质量判据
 
 1. **材料完整。** 检查必需文件、字段类型、唯一标识、引用解析、已知来源和摘要。必需字段格式有误，定位到该字段。能审查的其余材料可继续核对。
-2. **实际证据有效。** 核对候选文件、计划及基线的实际摘要。检查原始运行或审查记录的来源，以及其中的候选、计划、环境、输入、动作和原始输出。运行收据能标定实际执行时的候选及验收上下文。对已有证据的复用，根据变更影响说明实际结论可沿用的范围。只有报告声明的版本、或文件摘要相同，无法单独证明运行确实发生。
+2. **实际证据有效。** 核对候选文件、计划及基线的实际摘要。以基线和计划实际摘要核对冻结依据。自动执行的收据至少能查到运行 ID、开始时间、执行者或流水线身份、执行工具及版本、实际候选及指纹、计划和基线摘要、环境、实际输入和原始输出。收据开始时间须在该计划冻结后。人工或第三方证据保留等价的身份、发生时间和范围依据。对已有证据的复用，根据变更影响说明实际结论可沿用的范围。只有报告声明的版本、或文件摘要相同，无法单独证明运行确实发生。
 3. **判据和统计正确。** 用冻结计划的检查集合与原始证据重算计划数、有效执行数及实际通过数，指出缺失或重复的检查。以证据覆盖的业务状态及实际观察作判定。原件证明产品违约时，即使摘要写成全部通过，也同时记录业务失败与报告失实。一次测试的证据可引用多条要求，每条均按自身判据判断。
 4. **缺口与权限可见。** 清楚记录仍未验证的要求、未解决缺陷、偏离的依据和是否需要外部签署。部分范围完成时，结论只覆盖已定义范围。验收通过和实际发布授权分开记录。
 
