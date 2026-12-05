@@ -216,8 +216,8 @@ class Validator:
             self.references(obj.get("contrary"), f"{where}/contrary", required=True)
             self.references(obj.get("closure_evidence"), f"{where}/closure_evidence", required=status == "closed")
             if status == "open":
-                check = checks.get(requirement)
-                self.expect(check in BLOCKERS[:2] and findings.get(key) == (check, requirement), where,
+                kind, linked = findings.get(key, (None, None))
+                self.expect(checks.get(requirement) in BLOCKERS[:2] and kind in BLOCKERS[:2] and linked == requirement, where,
                             "open conflict requires a blocking check and matching finding")
 
     def validate(self, value):
