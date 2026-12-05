@@ -4,14 +4,14 @@
 
 | 字段 | 内容 |
 |---|---|
-| `schema_version` | 整数 `1`。 |
+| `schema_version` | 整数 `2`。 |
 | `case_id`、`profile`、`reviewer` | 本次审查标识、本项目选定的一个配置 ID、实际审查者身份。 |
 | `scope` | 对象，含 `candidate`（具体对象和版本标识）、`standard`（标准及版本）、`environment`（目标环境）、`claim`（条款及声明边界），均为文本。 |
 | `scope_review` | 反查记录，含 `status`（`complete` 或 `incomplete`）、`reason`、原始依据 `sources[]`、`frozen_plan`（引用，缺失时为 `null`）及 `obligations[]`。见下文。 |
 | `checks[]` | 每项含 `requirement`（义务 ID）、`status`（`pass`、`fail`、`insufficient_evidence` 或 `not_applicable`）、`evidence[]`（通过或失败时必有原件引用）、`reason`。每个必验或待确认义务都须有检查结论。 |
 | `checks[].evidence_sufficiency` | 每个必验项记录 `status`（`sufficient` 或 `insufficient`）、`covered`（已证范围）、`reasoning`（依据、关键覆盖及观察如何支撑结论）、`gaps[]`（未解决且会影响判定的缺口）。必验项给出通过时，状态必须为 `sufficient` 且 `gaps[]` 为空。 |
 | `evidence_conflicts[]` | 影响必验结论的证据矛盾，无矛盾时为空数组。每项含发现 `id`、`requirement`、`status`（`open` 或 `closed`）、`supporting[]` 和 `contrary[]` 原件引用、`reason` 及 `closure_evidence[]`。 |
-| `decision`、`findings[]` | 总体判定及全部阻断项。每项含唯一 `id`、`kind`（阻断判定值）、`location`（文件字段、轨迹步骤或缺失材料应提供的位置）、`basis`（条款、项目判据或约定）、`observed`、`impact`、`fix`。涉及具体义务时填写 `requirement`。 |
+| `decision`、`findings[]` | 总体判定及全部阻断项。每项含唯一 `id`、`kind`（阻断判定值）、`category`（归因类别）、`location`（文件字段、轨迹步骤或缺失材料应提供的位置）、`basis`（条款、项目判据或约定）、`observed`、`impact`、`fix`。涉及具体义务时填写 `requirement`。按下文填写 `evidence[]` 或 `attribution`。 |
 | `release_eligibility` | 评估技术放行时填写。总体判定为 `pass` 才能填 `eligible`，其余判定填 `blocked`，包括必需的送审格式不合格。 |
 | `release_authorization` | 涉及实际放行时记录授权人、对象、范围、时间及依据。涉及放行但缺少授权凭据时填 `null`。仅作符合性检查时可省略。 |
 
@@ -29,6 +29,31 @@
 同时发现多类问题时全部列出。通用记录按 `fail`、`insufficient_evidence`、`invalid_submission` 的优先顺序汇总，无阻断时为 `pass`。标准规定的证据内容义务本身被证实违约时，用标准判据判断，格式错误也可同时记录。专用决定保留其命名与口径，需可追溯到通用记录。
 
 同一原件可以支持所选标准的多条要求。在每个检查项中引用实际位置并写明证明范围。通用审查 JSON 的格式属于 Skill 约定。专用交付物的格式见所选配置及其引用。
+
+## 失败归因
+
+把已批准预期分别与测试断言和原始观察核对。测试断言错误与代码缺陷可以同时发生，也可能让错误行为显示为通过。两类事实都成立时分开建发现，定位各自的修复和复验动作。测试输出中的失败标志可用于寻找证据。确认代码缺陷须证明受控候选的实际结果违反批准判据，并以诊断、隔离复现或证明将错误归到具体实现。
+
+| `kind` | `category` | 判定和证据 |
+|---|---|---|
+| `fail` | `test_expectation` | 冻结断言与批准预期不符。用 `attribution.approved`、`attribution.assertion` 重算差异。 |
+| `fail` | `test_process` | 已证实违反测试过程义务，例如迟批。用 `evidence[]` 引用实际记录。 |
+| `fail` | `behavior_violation` | 原始输出已证实该候选的行为违约，代码、配置或依赖的归因仍待查。填写 `attribution.approved` 和 `attribution.execution`。 |
+| `fail` | `code_defect` | 行为违约已证实，且查明是代码问题。还须填写 `attribution.cause`，有效排除会改变归因的测试、环境或配置解释。 |
+| `fail` | `other_violation` | 已证实其他义务违约，例如交付渠道缺交。用 `evidence[]` 引用依据。 |
+| `insufficient_evidence` | `evidence_gap` | 候选、运行、判据或原始输出等仍无法核实，列明影响和最小补证。用 `evidence[]` 指向已有但不足的原件，或指向要求取得缺失材料的计划或索引。 |
+| `invalid_submission` | `submission` | 可定位的送审材料约定违例。用 `evidence[]` 引用原件。 |
+
+`attribution` 中的核心证据使用本地 `文件#/字段` 引用。可以保留原生收据结构，由字段指针选取其中的项目。受控外部原件可通过经核实的本地受控副本取证，保留来源与审批关系。
+
+| 字段 | 校验要求 |
+|---|---|
+| `approved` | 引用 `scope_review.sources` 中已批准的本地结构化预期。该对象含 `requirement`、`basis`（同该必验义务的依据引用）、`inputs`、`output`（原始输出字段指针）、`expected`。原始输出是 JSON 文本时可加 `output_json_pointer`。以客户或项目批准依据复核抽取值。 |
+| `assertion` | 引用测试义务的冻结计划记录 `scope_review.obligations[].reference`。对象含同一 `requirement`、`inputs`、`output`、可选 `output_json_pointer` 及测试 `expected`。校验器检查它与批准预期确有差异。 |
+| `execution` | `receipt` 引用原始运行对象。`run_id`、`candidate`、`observation` 为该对象内的指针。运行有可核实身份，候选字段和 `scope.candidate` 一致。若候选使用 SHA-256 且有本地制品，填 `candidate_artifact` 指向收据中的制品相对路径，校验器重算其摘要。`inputs`、`output` 指向同一个已选观察对象的两个直接字段，前者匹配批准触发，后者匹配已批准的输出字段。可用与批准预期一致的 `output_json_pointer` 在原始 JSON 文本内定位值。脚本从原件重算实际输出与预期是否不同。 |
+| `cause` | `code` 定位可核实本地源文件及字段或行号，`reason` 说明实现如何产生错误。`witness` 引用不同于原运行收据的本地诊断对象，含同一 `candidate`、`run_id`、`requirement`、`inputs`、`code` 和非空 `evidence[]`。`evidence[]` 引用可复核的诊断、隔离对照或证明。 |
+
+代码归因的校验逐项核对引用、同次运行身份、触发条件、字段和值。审查者核实批准与来源真实性、诊断能否排除竞争解释，以及代码与候选的版本关系。证据不足时补相应原件，能确认行为违约时保留行为违约。复验记录引用初审发现。测试预期修正后可复算仍适用的原件，改动候选后对新候选复验原触发及受影响范围。
 
 ## 整改指令的定位
 
@@ -58,7 +83,11 @@ python3 scripts/apply_json_repair.py /path/to/submission-root review/repair.json
 python3 scripts/validate_assessment.py /path/to/submission-root
 # 使用其他记录位置时传入相对于送审根目录的路径
 python3 scripts/validate_assessment.py /path/to/submission-root --record acceptance/review/assessment.json
+# 仅检查 v1 历史记录的结构及引用
+python3 scripts/validate_assessment.py /path/to/archive-root --record review/assessment.json --historical-v1
 ```
+
+v1 归档检查会明确标注归因未校验。用旧证据作当前决定时，按本规约独立核对原件后另写 v2 记录，将有根据的旧记录作为引用。
 
 原件引用可用送审根目录内的相对文件路径，可附 `#L12`、`#L12-L15` 或 JSON 字段指针 `#/records/0`。外部原件使用 HTTP(S) 链接，或用本地索引定位受控系统记录。脚本检查本地文件及指定位置、外部链接结构、义务与检查的关联、发现及总体判定的一致性。审查者核实外部记录可访问且归属正确，并判断原件是否能证明有关义务。实际授权如有，按授权凭据填写对象字段 `authorizer`、`candidate`、`scope`、`at`、`basis`（原件引用）。技术门槛单独判断。
 

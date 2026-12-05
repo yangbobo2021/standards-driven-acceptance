@@ -2,6 +2,8 @@
 """Validate a formal acceptance review record with Python's standard library."""
 
 import argparse
+from decimal import Decimal, InvalidOperation
+from hashlib import sha256
 import json
 from pathlib import Path
 import re
@@ -11,6 +13,11 @@ from urllib.parse import urlsplit
 
 BLOCKERS = ("fail", "insufficient_evidence", "invalid_submission")
 CHECK_STATUSES = ("pass", "fail", "insufficient_evidence", "not_applicable")
+FINDING_CATEGORIES = {
+    "fail": ("test_process", "test_expectation", "behavior_violation", "code_defect", "other_violation"),
+    "insufficient_evidence": ("evidence_gap",),
+    "invalid_submission": ("submission",),
+}
 
 
 def unique_object(pairs):
@@ -63,6 +70,28 @@ def pointer_slot(value, pointer):
     return parent, key
 
 
+def pointer_value(value, pointer):
+    parent, key = pointer_slot(value, pointer)
+    return parent[key]
+
+
+def same_json(left, right):
+    if isinstance(left, bool) or isinstance(right, bool):
+        return left is right
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(same_json(value, right[key]) for key, value in left.items())
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(same_json(a, b) for a, b in zip(left, right))
+    return left == right
+
+
+def read_attribution_json(text):
+    try:
+        return parse_json(text, parse_float=Decimal)
+    except InvalidOperation as error:
+        raise ValueError("JSON number exceeds the decimal parser range") from error
+
+
 def verify_reference(root, reference):
     if reference.startswith(("https://", "http://")):
         url = urlsplit(reference)
@@ -77,7 +106,7 @@ def verify_reference(root, reference):
     if not separator:
         return
     if anchor.startswith("/"):
-        pointer_slot(read_json(path), anchor)
+        pointer_value(read_json(path), anchor)
         return
     match = re.fullmatch(r"L([1-9][0-9]*)(?:-L([1-9][0-9]*))?", anchor)
     if not match:
@@ -88,8 +117,9 @@ def verify_reference(root, reference):
 
 
 class Validator:
-    def __init__(self, root):
+    def __init__(self, root, *, historical_v1=False):
         self.root = root
+        self.historical_v1 = historical_v1
         self.errors = []
 
     def expect(self, valid, location, message):
@@ -132,6 +162,13 @@ class Validator:
         for index, item in enumerate(items):
             self.reference(item, f"{location}/{index}")
 
+    def local_json_value(self, reference):
+        if not isinstance(reference, str):
+            raise ValueError("supply a local JSON file path with an exact field pointer")
+        name, _, pointer = reference.partition("#")
+        record = read_attribution_json(review_path(self.root, name).read_text(encoding="utf-8"))
+        return pointer_value(record, pointer)
+
     def indexed(self, value, location, field):
         seen = set()
         for index, item in enumerate(self.array(value, location)):
@@ -167,7 +204,7 @@ class Validator:
                 self.expect(obj.get("reference") is None, f"{where}/reference", "expected null")
             self.expect(status != "complete" or applicability != "unresolved", where,
                         "unresolved applicability requires an incomplete scope review")
-            obligations[key] = (applicability, route)
+            obligations[key] = (applicability, route, obj.get("basis"), obj.get("reference"))
         self.expect(status != "complete" or bool(obligations), "/scope_review/obligations",
                     "a complete scope review lists its obligations")
         return status, obligations
@@ -176,7 +213,7 @@ class Validator:
         statuses = {}
         for key, check, where in self.indexed(value, "/checks", "requirement"):
             self.expect(key in obligations, f"{where}/requirement", "unknown obligation")
-            applicability, route = obligations.get(key, ("", ""))
+            applicability, route, *_ = obligations.get(key, ("", ""))
             status = self.choices(check, "status", where, CHECK_STATUSES)
             self.fields(check, where, "reason")
             self.references(check.get("evidence"), f"{where}/evidence", required=status in ("pass", "fail"))
@@ -200,12 +237,144 @@ class Validator:
                 self.expect(status != "insufficient_evidence" or state == "insufficient", location,
                             "a pending check must identify an evidence gap")
             statuses[key] = status
-        for key, (applicability, _) in obligations.items():
+        for key, (applicability, *_) in obligations.items():
             if applicability in ("required", "unresolved"):
                 self.expect(key in statuses, "/checks", f"missing check for {key!r}")
         return statuses
 
-    def findings(self, value, obligations):
+    def approved_expectation(self, reference, scope, obligations):
+        approved = self.local_json_value(reference)
+        if not isinstance(approved, dict) or not {"requirement", "basis", "inputs", "output", "expected"} <= approved.keys():
+            raise ValueError("provide a frozen expectation with requirement, basis, inputs, output and expected")
+        if (not isinstance(approved["output"], str) or not re.fullmatch(r"/[^/]+", approved["output"]) or
+                ("output_json_pointer" in approved and not isinstance(approved["output_json_pointer"], str))):
+            raise ValueError("provide the frozen raw output field and any JSON pointer within the output")
+        requirement = approved["requirement"]
+        obligation = obligations.get(requirement) if isinstance(requirement, str) else None
+        if reference not in scope or not obligation or obligation[0] != "required" or approved["basis"] != obligation[2]:
+            raise ValueError("link this frozen expectation in scope_review.sources and match its required obligation and basis")
+        return approved
+
+    def run_observation(self, execution, approved, candidate):
+        if not isinstance(execution, dict):
+            raise ValueError("supply execution with receipt, run_id, candidate, observation, inputs and output field pointers")
+        receipt = self.local_json_value(execution.get("receipt"))
+        run_id = pointer_value(receipt, execution.get("run_id"))
+        if not isinstance(run_id, str) or not run_id.strip():
+            raise ValueError("bind the raw observation to an identified execution")
+        if not isinstance(candidate, str) or not candidate or pointer_value(receipt, execution.get("candidate")) != candidate:
+            raise ValueError("provide the actual execution receipt for scope.candidate")
+        if "candidate_artifact" in execution:
+            name = pointer_value(receipt, execution["candidate_artifact"])
+            if not isinstance(name, str) or sha256(review_path(self.root, name).read_bytes()).hexdigest() != candidate:
+                raise ValueError("the executed artifact does not match the candidate SHA-256")
+        observation = pointer_value(receipt, execution.get("observation"))
+        inputs = execution.get("inputs")
+        output = execution.get("output")
+        if not isinstance(observation, dict) or any(not isinstance(field, str) or not re.fullmatch(r"/[^/]+", field)
+                                                    for field in (inputs, output)) or inputs == output:
+            raise ValueError("select one observation with distinct, direct input and raw output fields")
+        if not same_json(pointer_value(observation, inputs), approved["inputs"]):
+            raise ValueError("bind the raw observation to the approved trigger inputs")
+        if not self.matches_output(execution, approved):
+            raise ValueError("read the same raw output field as the approved expectation")
+        observed = pointer_value(observation, output)
+        if "output_json_pointer" in execution:
+            if not isinstance(observed, str):
+                raise ValueError("output_json_pointer requires a raw JSON string")
+            observed = pointer_value(read_attribution_json(observed), execution["output_json_pointer"])
+        return observed, run_id
+
+    @staticmethod
+    def matches_output(record, approved):
+        return all(record.get(key) == approved.get(key) and (key in record) == (key in approved)
+                   for key in ("output", "output_json_pointer"))
+
+    def test_expectation(self, attribution, approved, planned, path):
+        try:
+            reference = attribution.get("assertion")
+            assertion = self.local_json_value(reference)
+            if reference != planned or not isinstance(assertion, dict) or "expected" not in assertion:
+                raise ValueError("reference the frozen assertion of this finding's obligation")
+            if (assertion.get("requirement") != approved["requirement"] or "inputs" not in assertion or
+                    not same_json(assertion["inputs"], approved["inputs"]) or not self.matches_output(assertion, approved)):
+                raise ValueError("supply the assertion for the same requirement, inputs and output as the approved expectation")
+            self.expect(not same_json(assertion["expected"], approved["expected"]), f"{path}/assertion",
+                        "the frozen assertion agrees with the approved expectation; supply the incorrect assertion")
+        except (OSError, RuntimeError, ValueError) as error:
+            self.expect(False, f"{path}/assertion", str(error))
+
+    def code_cause(self, attribution, approved, candidate, run_id, path):
+        cause = self.obj(attribution.get("cause"), path)
+        code = cause.get("code")
+        self.expect(isinstance(code, str) and not code.startswith(("http://", "https://")) and "#" in code,
+                    f"{path}/code", "locate the implicated code in a verifiable local source artifact")
+        self.reference(code, f"{path}/code")
+        self.text(cause.get("reason"), f"{path}/reason")
+        reference = cause.get("witness")
+        try:
+            witness = self.local_json_value(reference)
+            fields = {"candidate": candidate, "run_id": run_id, "requirement": approved["requirement"],
+                      "inputs": approved["inputs"], "code": code}
+            if not isinstance(witness, dict) or not all(key in witness and same_json(witness[key], value)
+                                                       for key, value in fields.items()):
+                raise ValueError("bind the diagnostic to this candidate, run, requirement, trigger and code location")
+            if run_id is not None:
+                receipt = attribution["execution"]["receipt"].partition("#")[0]
+                witness_file = reference.partition("#")[0]
+                if review_path(self.root, witness_file) == review_path(self.root, receipt):
+                    raise ValueError("provide a diagnostic, isolation check or proof beyond the execution receipt")
+            self.references(witness.get("evidence"), f"{path}/witness/evidence", required=True)
+        except (OSError, RuntimeError, ValueError) as error:
+            self.expect(False, f"{path}/witness", f"{error}; provide a linked diagnostic, isolation check or proof")
+
+    def finding_attribution(self, finding, where, kind, requirement, scope, obligations):
+        allowed = FINDING_CATEGORIES.get(kind, ())
+        category = finding.get("category")
+        if category not in allowed:
+            self.expect(False, f"{where}/category", f"classify this finding as one of {', '.join(allowed)}; a failed test alone does not establish a code defect")
+            return
+        if category not in ("test_expectation", "behavior_violation", "code_defect"):
+            self.expect("attribution" not in finding, f"{where}/attribution",
+                        "use the category that matches the attribution evidence")
+            self.references(finding.get("evidence"), f"{where}/evidence", required=True)
+            return
+
+        path = f"{where}/attribution"
+        attribution = finding.get("attribution")
+        if not isinstance(attribution, dict):
+            required = "approved and assertion" if category == "test_expectation" else "approved and execution with raw output"
+            if category == "code_defect":
+                required += ", plus the code location and causal evidence"
+            self.expect(False, path, f"supply {required}")
+            return
+        try:
+            approved = self.approved_expectation(attribution.get("approved"), scope["sources"], obligations)
+        except (OSError, RuntimeError, ValueError) as error:
+            self.expect(False, f"{path}/approved", str(error))
+            return
+
+        if category == "test_expectation":
+            planned = obligations.get(requirement, (None, None, None, None))[3]
+            self.test_expectation(attribution, approved, planned, path)
+            return
+
+        self.expect(approved["requirement"] == requirement, f"{path}/approved",
+                    "the expectation must address the finding's requirement")
+        run_id = None
+        try:
+            observed, run_id = self.run_observation(attribution.get("execution"), approved, scope["candidate"])
+            self.expect(not same_json(observed, approved["expected"]), f"{path}/execution/output",
+                        "raw output matches the approved expectation; check the test assertion or provide a bound output that violates it")
+        except (OSError, RuntimeError, ValueError) as error:
+            self.expect(False, f"{path}/execution", f"{error}; supply the receipt and exact run, candidate, input and raw output fields")
+
+        if category == "code_defect":
+            self.code_cause(attribution, approved, scope["candidate"], run_id, f"{path}/cause")
+        else:
+            self.expect("cause" not in attribution, f"{path}/cause", "use code_defect for a confirmed code cause")
+
+    def findings(self, value, obligations, scope):
         findings = {}
         for key, obj, where in self.indexed(value, "/findings", "id"):
             kind = self.choices(obj, "kind", where, BLOCKERS)
@@ -214,6 +383,8 @@ class Validator:
             if "requirement" in obj:
                 requirement = self.text(obj["requirement"], f"{where}/requirement")
                 self.expect(requirement in obligations, f"{where}/requirement", "unknown obligation")
+            if not self.historical_v1:
+                self.finding_attribution(obj, where, kind, requirement, scope, obligations)
             findings[key] = (kind, requirement)
         return findings
 
@@ -235,13 +406,19 @@ class Validator:
     def validate(self, value):
         record = self.obj(value, "")
         version = record.get("schema_version")
-        self.expect(type(version) is int and version == 1, "/schema_version", "expected integer 1")
+        expected_version = 1 if self.historical_v1 else 2
+        self.expect(type(version) is int and version == expected_version, "/schema_version",
+                    f"expected integer {expected_version}; use the current schema for an attributable acceptance decision")
         self.fields(record, "", "case_id", "profile", "reviewer")
         scope = self.obj(record.get("scope"), "/scope")
         self.fields(scope, "/scope", "candidate", "standard", "environment", "claim")
         scope_status, obligations = self.obligations(record.get("scope_review"))
         checks = self.checks(record.get("checks"), obligations)
-        findings = self.findings(record.get("findings"), obligations)
+        sources = record.get("scope_review")
+        sources = sources.get("sources") if isinstance(sources, dict) else None
+        findings = self.findings(record.get("findings"), obligations, {
+            "candidate": scope.get("candidate"), "sources": sources if isinstance(sources, list) else [],
+        })
         self.conflicts(record.get("evidence_conflicts"), obligations, checks, findings)
 
         blockers = set(findings.values())
@@ -251,7 +428,7 @@ class Validator:
                 allowed = BLOCKERS[:1] if kind == "fail" else BLOCKERS[:2]
                 self.expect(checks.get(requirement) in allowed, "/findings",
                             f"{key!r} conflicts with its check status")
-        for key, (applicability, _) in obligations.items():
+        for key, (applicability, *_) in obligations.items():
             status = checks.get(key)
             if applicability in ("required", "unresolved") and status in BLOCKERS[:2]:
                 self.expect((status, key) in blockers, "/findings", f"missing {status} finding for {key!r}")
@@ -278,6 +455,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="submission root")
     parser.add_argument("--record", default="review/assessment.json", help="record path relative to root")
+    parser.add_argument("--historical-v1", action="store_true", help="inspect a v1 archive without current attribution checks")
     args = parser.parse_args()
     root = args.root.resolve()
     try:
@@ -285,12 +463,13 @@ def main():
     except (OSError, RuntimeError, ValueError) as error:
         print(f"{args.record}: {error}", file=sys.stderr)
         return 1
-    validator = Validator(root)
+    validator = Validator(root, historical_v1=args.historical_v1)
     validator.validate(record)
     if validator.errors:
         print("\n".join(validator.errors), file=sys.stderr)
         return 1
-    print(f"{args.record}: valid record ({record['decision']})")
+    validation = "valid v1 archive; attribution unchecked" if args.historical_v1 else "valid record"
+    print(f"{args.record}: {validation} ({record['decision']})")
     return 0
 
 
