@@ -133,3 +133,5 @@ python3 scripts/validate_assessment.py /path/to/submission-root \
 | **FAA 迟批后重新验证** | `method` 为 `faa_reapproval`。`plan` 增列 `initial_plan`、`initial_run`、`roles`（均引用初审原件）、`author`、已批准的可执行制品 `artifact` 和 `affected`（原受影响用例 ID 到 `inputs` 与 `expected`）。`campaign` 含 `approval`、`freeze`、`execution` 三份本地证据引用。批准记录含 `at`、候选、目标、作者、验证者、`tests`（用例 ID 到预期）；冻结记录含 `at` 和 `approval_sha256`；新执行含 `started_at`、候选、目标、作者、验证者、`command`（制品相对路径）、`freeze_sha256` 和 `observations`。各观察记录实际输入、`stdout`、`returncode`、`started_at`、`finished_at`。两种关联摘要均按 JSON 对象键排序、去空白、UTF-8 字节计算 SHA-256。所有时刻带时区。原迟批仍保留，批准须早于冻结，新执行须晚于冻结并覆盖全部受影响用例。 |
 
 FAA 的批准范围还应包含原执行中漏掉的适用用例。校验器以原受影响执行的输入作最低核对范围，并核对批准计划中的所有用例均实际执行。
+
+NASA 覆盖关闭继续引用初审摘要及其原候选，作为缺证来源。修复改变候选摘要时，在本轮批准计划中选定修复候选的完整运行。校验器核对运行候选等于本轮 `scope.candidate`，并核对原始向量表和编号映射同属该完整运行。历史候选的覆盖证据仍可供追溯。若初审还记有代码缺陷，按其独立关闭记录核对新候选的原触发复验。

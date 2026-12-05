@@ -115,11 +115,11 @@ class AssuranceRetest:
         if not closed:
             return
         if method == "nasa_mcdc":
-            self.nasa(item.get("coverage"), plan, initial, historical, f"{where}/coverage")
+            self.nasa(item.get("coverage"), plan, initial, f"{where}/coverage")
         else:
             self.faa(item.get("campaign"), plan, initial, historical, f"{where}/campaign")
 
-    def nasa(self, evidence, plan, initial, historical, path):
+    def nasa(self, evidence, plan, initial, path):
         evidence = self.v.obj(evidence, path)
         try:
             require(plan["initial_summary"] in initial["evidence"], "reference the coverage summary from the initial finding")
@@ -129,10 +129,11 @@ class AssuranceRetest:
                     "identify the original component's vector or mapping gap")
             require(evidence.get("receipt") == plan["receipt"], "use the approved complete run receipt for this coverage closure")
             receipt, digest = self.local(evidence.get("receipt"))
+            require(receipt.get("candidate") == self.candidate,
+                    "coverage receipt must bind to the current reviewed candidate")
             require(digest == plan["receipt_sha256"] and receipt.get("complete_for_submitted_campaign") is True and
-                    receipt.get("target") == plan["target"] and receipt.get("component") == plan["component"] and
-                    receipt.get("candidate") == self.candidate == historical["scope"]["candidate"],
-                    "coverage must be bound to the pinned complete campaign, candidate, component and target")
+                    receipt.get("target") == plan["target"] and receipt.get("component") == plan["component"],
+                    "coverage must be bound to the pinned complete campaign, component and target")
             time(receipt.get("started_at"))
             require(sorted(summary["observed_inputs"]) == sorted("".join(row["inputs"]) for row in receipt["runs"]),
                     "complete receipt must match the inputs in the original coverage summary")
