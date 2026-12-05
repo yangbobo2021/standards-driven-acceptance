@@ -1,0 +1,43 @@
+# 验收提交包和审查结果 v1
+
+```text
+acceptance/
+  baseline.json       已确认的项目依据及判据
+  plan.json           执行前冻结的验证计划
+  submission.json     候选标识及材料索引
+  results.json        逐项结果及报告计数
+  defects.json        缺陷与复验关系，无缺陷时为 []
+  evidence/           原始输出、运行收据、审查记录或外部评估
+  review/
+    decision.json     审查人生成的独立意见
+```
+
+结构化文件使用 UTF-8 JSON。提交包引用使用包内相对路径，解析后的文件仍在包内。结构化记录、候选和原始证据可以是外部原件的受控副本，保留可核实的来源。已有材料可映射进此结构，保留原件。目录和字段是 Skill 的交付约定。
+
+| 文件 | 必需字段与内容 |
+|---|---|
+| `baseline.json` | `schema_version` 为整数 1，`profile`、`scope`（明确边界的文本）、`sources[]`、`requirements[]`、`release_rule`。每个来源含 `id`、`kind`（`standard`、`informative`、`project`）、`reference`。每条要求含唯一 `id`、可追溯的 `source_ids[]`、`disposition`（`required`、`not_applicable`、`unassessed`）及 `criterion`。对非必验项或标准覆盖范围之外的声明，附理由。 |
+| `plan.json` | `id`、`baseline_sha256`、`environment` 对象及 `checks[]`。每项含唯一 `id`、`requirement_ids[]`、`method`、`preconditions`、`operation`、`expected`、`evidence_required` 和 `role`。该范围的每条必验要求至少对应一个已定义的检查。 |
+| `submission.json` | `id`、`candidate`（含 `id` 和至少一项 `artifacts[]`，各含 `path`、`sha256`）、`baseline_sha256`、`plan_sha256`、指向 `results.json` 的 `results` 和指向 `defects.json` 的 `defects`。SHA-256 为对文件原始字节计算的 64 位小写十六进制字符串。 |
+| `results.json` | `candidate_id`、`baseline_sha256`、`plan_sha256`、`summary`（`planned`、`executed`、`passed` 为整数）和 `checks[]`。每项含 `id`、`status`（`passed`、`failed`、`not_run`）、`observation` 和 `evidence[]`。每个证据引用含 `path`、`sha256`、`locator`（运行编号、检查编号或可定位的段落）。已执行项须有与实际检查相符的证据。 |
+| `defects.json` | 数组。每项包括 `id`、`check_ids[]`、`status`、`observed`、`impact` 和 `retest`。首轮失败须可追溯，关闭缺陷需引用同一判据的有效复验证据。 |
+
+## 审查质量判据
+
+1. **材料完整。** 检查必需文件、字段类型、唯一标识、引用解析、已知来源和摘要。必需字段格式有误，定位到该字段。能审查的其余材料可继续核对。
+2. **实际证据有效。** 核对候选文件、计划及基线的实际摘要。检查原始运行或审查记录的来源，以及其中的候选、计划、环境、输入、动作和原始输出。运行收据能标定实际执行时的候选及验收上下文。对已有证据的复用，根据变更影响说明实际结论可沿用的范围。只有报告声明的版本、或文件摘要相同，无法单独证明运行确实发生。
+3. **判据和统计正确。** 用冻结计划的检查集合与原始证据重算计划数、有效执行数及实际通过数，指出缺失或重复的检查。以证据覆盖的业务状态及实际观察作判定。原件证明产品违约时，即使摘要写成全部通过，也同时记录业务失败与报告失实。一次测试的证据可引用多条要求，每条均按自身判据判断。
+4. **缺口与权限可见。** 清楚记录仍未验证的要求、未解决缺陷、偏离的依据和是否需要外部签署。部分范围完成时，结论只覆盖已定义范围。验收通过和实际发布授权分开记录。
+
+## 判定和驳回反馈
+
+写入 `review/decision.json`，留存 `submission_id`、`candidate_id`、`scope`、`reviewer`、`decision`、`findings[]`、`release_authorization`。`reviewer` 记录实际审核者。没有实际授权证据时，`release_authorization` 填 `null`。有授权时记录决定人、候选、范围、时间及依据。
+
+| 决定 | 含义 |
+|---|---|
+| `product_fail` | 有效原始证据证明至少一条必验要求违约。 |
+| `insufficient_evidence` | 有必验项缺少判据、材料或有效证据，或者候选、环境、范围无法核对。 |
+| `invalid_submission` | 结构、字段或汇总不符合交付约定。 |
+| `pass` | 无阻断项，声明范围内全部必验判据均由有效证据支持。 |
+
+多个问题并存时全部保留。主结论依次优先采用已证实的产品失败、证据不足、材料格式或汇总错误。每条 `finding` 至少包含 `kind`（三种驳回类别之一）、`location`（相对文件及字段或检查 ID）、`basis`（条款和项目判据）、`observed`、`impact`、`fix`。指出缺什么材料、用哪个版本或环境补证、怎样复验。作者提交的原始材料与审查意见分别保留。
