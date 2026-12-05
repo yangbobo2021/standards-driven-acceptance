@@ -1,0 +1,15 @@
+# EPUB Accessibility 1.1 · 可发现性元数据
+
+配置 ID 为 `epub-a11y-1.1-discoverability`。适用于 EPUB 成品的可发现性审查，覆盖 [EPUB Accessibility 1.1 §2.2–2.3](https://www.w3.org/TR/2024/REC-epub-a11y-11-20241017/#sec-discoverability)。§3 可访问出版物及等级声明需要另外核查。
+
+## 专用交付物
+
+| 来源 | 交付物、格式与位置 | 质量判据 |
+|---|---|---|
+| §2.2，必需 | 最终交付的 `.epub`。读取 ZIP 内 `META-INF/container.xml` 指向的 EPUB Package Document，核对其 `metadata` 的 Schema.org `accessMode`、`accessibilityFeature` 和 `accessibilityHazard`。 | 三项均在该成品包内存在，按适用的 EPUB 版本正确表达。字段内容与正文、导航、媒体及已知风险相符。 |
+| §2.2，建议 | 包内 `accessibilitySummary`、`accessModeSufficient`。 | 记录建议项及采用情况。项目若将其中一项定为必验，另列项目依据。 |
+| §2.3，链接记录 | 可有外部书目记录。 | 外部记录可供渠道使用。只有外部记录时，包内义务仍未满足。 |
+
+从消费者取得的 EPUB 或经候选指纹绑定的成品副本打开 ZIP。定位实际 OPF 后解析 XML，核对正文、目录和适用的媒体内容。独立的校验报告、截图或书目数据可佐证；报告格式属于项目或工具约定。
+
+成品可核验且欠缺必需字段、字段放错位置或内容被证实不符时判 `fail`。只有外部摘要而未取得成品、来源无法确认时判 `insufficient_evidence`。反馈给出 EPUB 路径、内部 OPF、缺少或不符的属性、期望内容及复验步骤。

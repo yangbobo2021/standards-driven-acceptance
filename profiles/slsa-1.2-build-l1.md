@@ -2,6 +2,15 @@
 
 配置 ID 为 `slsa-1.2-build-l1`。对象是特定交付产物和它的来源声明。依据 [SLSA v1.2 Build: Requirements for producing artifacts](https://slsa.dev/spec/v1.2/build-requirements) 的 Producer 与 Provenance Exists 要求。核对实际生产者、构建平台及使用生态，并在记录中写明覆盖的义务。完整等级声明还须核对标准列出的所有适用要求，包括通用安全实践；本配置的产物及来源检查本身只支持已审查义务。
 
+## 专用交付物
+
+| 来源 | 交付物、格式与位置 | 质量判据 |
+|---|---|---|
+| Producer · Distribute provenance | 与实际发布产物配套、消费者可取得的来源声明。位置由发布渠道或包生态确定。 | 使用消费者视图或等效分发证据确认可取得，核对发布者标明的包与声明关系。 |
+| Provenance Exists | 构建生成的来源声明与实际交付件。可用 in-toto Statement、SLSA Build Provenance 或生态认可且符合标准的等效格式。 | 获取实际发布件并重算摘要，核对声明 subject，另核对构建描述。 |
+
+构建日志及消费者视图是审查证据。审查记录可引用这些原件。
+
 | 检查项及依据 | 审查方法 |
 |---|---|
 | Producer，平台与流程 | 从构建配置、流水线记录或观察到的构建确认所用平台和实际流程。确认构建以一致方式产生包和来源记录。生态要求维护额外配置时核对该配置。 |
