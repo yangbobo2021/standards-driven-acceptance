@@ -13,6 +13,7 @@
 | `evidence_conflicts[]` | 影响必验结论的证据矛盾，无矛盾时为空数组。每项含发现 `id`、`requirement`、`status`（`open` 或 `closed`）、`supporting[]` 和 `contrary[]` 原件引用、`reason` 及 `closure_evidence[]`。 |
 | `retest` | 关闭有原始运行的[行为违约或代码缺陷](#运行类发现的关闭校验)，或有对应配置的[覆盖缺证和迟批](#覆盖缺证和迟批的关闭校验)时填写。 |
 | `decision`、`findings[]` | 总体判定及全部阻断项。每项含唯一 `id`、`kind`（阻断判定值）、`category`（归因类别）、`location`（文件字段、轨迹步骤或缺失材料应提供的位置）、`basis`（条款、项目判据或约定）、`observed`、`impact`、`fix`。涉及具体义务时填写 `requirement`。按下文填写 `evidence[]` 或 `attribution`。 |
+| `release_scope` | 提交 `pass` 时必填。按[独立批准的义务和关键状态](release-scope.md)逐项引用冻结计划和原观察。 |
 | `release_eligibility` | 评估技术放行时填写。总体判定为 `pass` 才能填 `eligible`，其余判定填 `blocked`，包括必需的送审格式不合格。 |
 | `release_authorization` | 涉及实际放行时记录授权人、对象、范围、时间及依据。涉及放行但缺少授权凭据时填 `null`。仅作符合性检查时可省略。 |
 
@@ -22,7 +23,7 @@
 
 | 判定 | 给出的条件 |
 |---|---|
-| `pass` | 声明范围内适用要求及适用的材料约定均满足，证据与候选和范围相符，且每个必验项的证据充分性审查通过。 |
+| `pass` | 声明范围内适用要求及适用的材料约定均满足，证据与候选和范围相符，每个必验项的证据充分性审查通过，并通过独立批准的义务和关键状态校验。 |
 | `fail` | 有效证据证实至少一项必验义务违约。 |
 | `insufficient_evidence` | 必验义务尚无法判明，例如覆盖、断言或推导存在实质缺口，或缺少有效证据、候选归属或判据。 |
 | `invalid_submission` | 有可以定位的材料格式或提交约定违例。 |
@@ -81,14 +82,15 @@ python3 scripts/apply_json_repair.py /path/to/submission-root review/repair.json
 从 Skill 仓库运行校验器，指定送审根目录和根目录内的审查文件。路径、源码位置及字段错误会逐条输出，退出码非零时修正记录后重跑。对于提交方实际违反的材料约定，在正式审查记录中以 `invalid_submission` 发现定位原因及修正方式。校验通过的记录也可以记载阻断决定。
 
 ```sh
-python3 scripts/validate_assessment.py /path/to/submission-root
-# 使用其他记录位置时传入相对于送审根目录的路径
-python3 scripts/validate_assessment.py /path/to/submission-root --record acceptance/review/assessment.json
+python3 scripts/validate_assessment.py /path/to/submission-root --for-release \
+  --release-approval /path/to/independent/approval.json --release-approval-sha256 "$approved_digest"
+# 查验历史或中间记录结构，输出明确标记未评估技术放行
+python3 scripts/validate_assessment.py /path/to/submission-root --record-only
 # 仅检查 v1 历史记录的结构及引用
 python3 scripts/validate_assessment.py /path/to/archive-root --record review/assessment.json --historical-v1
 ```
 
-v1 归档检查会明确标注归因未校验。用旧证据作当前决定时，按本规约独立核对原件后另写 v2 记录，将有根据的旧记录作为引用。
+用 `--record` 指定时，记录路径相对于提交根目录。v1 归档检查会明确标注归因未校验。用旧证据作当前决定时，按本规约独立核对原件后另写 v2 记录，将有根据的旧记录作为引用。正式通过需要从独立批准渠道取得文件和摘要，见[放行门槛](release-scope.md)。
 
 原件引用可用送审根目录内的相对文件路径，可附 `#L12`、`#L12-L15` 或 JSON 字段指针 `#/records/0`。外部原件使用 HTTP(S) 链接，或用本地索引定位受控系统记录。脚本检查本地文件及指定位置、外部链接结构、义务与检查的关联、发现及总体判定的一致性。审查者核实外部记录可访问且归属正确，并判断原件是否能证明有关义务。实际授权如有，按授权凭据填写对象字段 `authorizer`、`candidate`、`scope`、`at`、`basis`（原件引用）。技术门槛单独判断。
 
@@ -111,7 +113,8 @@ v1 归档检查会明确标注归因未校验。用旧证据作当前决定时�
 
 ```sh
 python3 scripts/validate_assessment.py /path/to/submission-root \
-  --record review/assessment.json --retest-for review/initial-assessment.json
+  --record review/assessment.json --retest-for review/initial-assessment.json \
+  --release-approval /path/to/independent/approval.json --release-approval-sha256 "$approved_digest"
 ```
 
 | 位置 | 结构与核对条件 |

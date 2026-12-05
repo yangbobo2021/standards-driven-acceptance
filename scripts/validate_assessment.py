@@ -470,9 +470,15 @@ def main():
     parser.add_argument("--record", default="review/assessment.json", help="record path relative to root")
     parser.add_argument("--historical-v1", action="store_true", help="inspect a v1 archive without current attribution checks")
     parser.add_argument("--retest-for", help="require a retest ledger for this initial v2 assessment path relative to root")
+    parser.add_argument("--release-approval", type=Path, help="independent approval file outside the submission root")
+    parser.add_argument("--release-approval-sha256", help="file digest obtained through the independent approval channel")
+    parser.add_argument("--for-release", action="store_true", help="return success only for a validated technical pass")
+    parser.add_argument("--record-only", action="store_true", help="check record structure and references without evaluating release")
     args = parser.parse_args()
     if args.historical_v1 and args.retest_for is not None:
         parser.error("--retest-for requires current version 2 validation")
+    if (args.record_only or args.historical_v1) and (args.for_release or args.release_approval or args.release_approval_sha256):
+        parser.error("record-only and historical checks cannot evaluate technical release")
     root = args.root.resolve()
     try:
         record = read_json(review_path(root, args.record))
@@ -481,11 +487,23 @@ def main():
         return 1
     validator = Validator(root, historical_v1=args.historical_v1)
     validator.validate(record, retest_for=args.retest_for)
+    record_only = args.historical_v1 or args.record_only
+    if not validator.errors and not record_only and record["decision"] == "pass":
+        from validate_release_scope import ReleaseScope
+
+        ReleaseScope(validator).validate(record, args.release_approval, args.release_approval_sha256)
     if validator.errors:
         print("\n".join(validator.errors), file=sys.stderr)
         return 1
-    validation = "valid v1 archive; attribution unchecked" if args.historical_v1 else "valid record"
-    print(f"{args.record}: {validation} ({record['decision']})")
+    if record_only:
+        validation = "valid v1 archive; attribution unchecked" if args.historical_v1 else "valid record"
+        print(f"{args.record}: {validation} ({record['decision']}); technical release not evaluated")
+    elif record["decision"] == "pass":
+        print(f"{args.record}: valid record (pass); independent release approval verified")
+    else:
+        print(f"{args.record}: valid record ({record['decision']}); technical release blocked")
+        if args.for_release:
+            return 1
     return 0
 
 
