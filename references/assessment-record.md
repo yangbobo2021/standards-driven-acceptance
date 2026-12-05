@@ -1,17 +1,23 @@
 # 通用审查记录
 
-在用户指定位置写入 `review/assessment.json`，UTF-8 JSON。配置可指定兼容格式并给出判定映射。原始证据可保留原来的目录、格式和系统链接，由索引引用。原始材料与审查意见分别保留。
+在用户指定位置写入 UTF-8 JSON 文件 `review/assessment.json`。已有配置专用决定时，保留其格式并从专用决定引用此通用记录。历史收据和审查版本可直接引用，按当前要求复审时另建记录。原始证据可由索引引用。
 
 | 字段 | 内容 |
 |---|---|
+| `schema_version` | 整数 `1`。 |
 | `case_id`、`profile`、`reviewer` | 本次审查标识、本项目选定的一个配置 ID、实际审查者身份。 |
-| `scope` | 具体对象及版本标识、标准条款或等级、环境与范围，标明会改变声明含义的限制。 |
-| `checks[]` | 每项含 `requirement`（版本化条款或项目判据）、`status`（`pass`、`fail`、`insufficient_evidence` 或 `not_applicable`）、`evidence`（可定位的引用，对缺项可为空）、`reason`。材料错误通过发现项记录。不适用须有理由。 |
+| `scope` | 对象，含 `candidate`（具体对象和版本标识）、`standard`（标准及版本）、`environment`（目标环境）、`claim`（条款及声明边界），均为文本。 |
+| `scope_review` | 反查记录，含 `status`（`complete` 或 `incomplete`）、`reason`、原始依据 `sources[]`、`frozen_plan`（引用，缺失时为 `null`）及 `obligations[]`。见下文。 |
+| `checks[]` | 每项含 `requirement`（义务 ID）、`status`（`pass`、`fail`、`insufficient_evidence` 或 `not_applicable`）、`evidence[]`（通过或失败时必有原件引用）、`reason`。每个必验或待确认义务都须有检查结论。 |
 | `checks[].evidence_sufficiency` | 每个必验项记录 `status`（`sufficient` 或 `insufficient`）、`covered`（已证范围）、`reasoning`（依据、关键覆盖及观察如何支撑结论）、`gaps[]`（未解决且会影响判定的缺口）。必验项给出通过时，状态必须为 `sufficient` 且 `gaps[]` 为空。 |
-| `evidence_reuse` | 使用既有证据时，引用[复用判定记录](evidence-reuse.md#记录复用决定)或记录等价信息。区分原运行、当前复审与新增执行。 |
-| `decision`、`findings[]` | 总体判定及全部阻断项。每项含 `kind`（使用对应的阻断判定值）、`location`（文件字段、轨迹步骤或缺失材料应提供的位置）、`basis`（条款、项目判据或约定）、`observed`、`impact`、`fix`（补哪份材料、改什么、怎样复核）。 |
-| `release_eligibility` | 评估放行技术门槛时填写 `eligible` 或 `blocked`。依据项目已确认的必验范围联立判定。任一必验项违约或尚不可判明时阻断。建议项按适用依据处理。 |
+| `evidence_conflicts[]` | 影响必验结论的证据矛盾，无矛盾时为空数组。每项含发现 `id`、`requirement`、`status`（`open` 或 `closed`）、`supporting[]` 和 `contrary[]` 原件引用、`reason` 及 `closure_evidence[]`。 |
+| `decision`、`findings[]` | 总体判定及全部阻断项。每项含唯一 `id`、`kind`（阻断判定值）、`location`（文件字段、轨迹步骤或缺失材料应提供的位置）、`basis`（条款、项目判据或约定）、`observed`、`impact`、`fix`。涉及具体义务时填写 `requirement`。 |
+| `release_eligibility` | 评估技术放行时填写。总体判定为 `pass` 才能填 `eligible`，其余判定填 `blocked`，包括必需的送审格式不合格。 |
 | `release_authorization` | 涉及实际放行时记录授权人、对象、范围、时间及依据。涉及放行但缺少授权凭据时填 `null`。仅作符合性检查时可省略。 |
+
+义务项含唯一 `id`、版本化的 `basis` 引用、`applicability`（`required`、`advisory`、`not_applicable` 或 `unresolved`）、`reason`、`route` 和 `reference`。必验项按本轮计划填 `planned`，按[原件复用记录](evidence-reuse.md#记录复用决定)填 `reused`，均在 `reference` 定位对应记录。无有效计划或复用记录时填 `missing`，检查结论保留证据不足或已证实的失败。建议或不适用且未安排验证时填 `none`，待确认项填 `missing`。两者的 `reference` 均填 `null`。反查范围不完整时记录缺证发现。义务项归属当前声明范围，可据实包含未覆盖的条款。
+
+矛盾关闭时须在 `closure_evidence` 引用解决矛盾的原件，在 `reason` 说明先前观察如何解释、条件有何差异或复验如何覆盖原触发条件。矛盾未关闭时，使用同一发现 ID 在 `findings` 记录，并对相应义务保留失败或证据不足。闭合后的矛盾记录和原件随本轮结论保留。
 
 | 判定 | 给出的条件 |
 |---|---|
@@ -20,9 +26,21 @@
 | `insufficient_evidence` | 必验义务尚无法判明，例如覆盖、断言或推导存在实质缺口，或缺少有效证据、候选归属或判据。 |
 | `invalid_submission` | 有可以定位的材料格式或提交约定违例。 |
 
-同时发现多类问题时全部列出。配置没有约定优先级时，采用 `fail`、`insufficient_evidence`、`invalid_submission` 的顺序。标准规定的证据内容义务本身被证实违约时，用标准判据判断，格式错误也可同时记录。
+同时发现多类问题时全部列出。通用记录按 `fail`、`insufficient_evidence`、`invalid_submission` 的优先顺序汇总，无阻断时为 `pass`。标准规定的证据内容义务本身被证实违约时，用标准判据判断，格式错误也可同时记录。专用决定保留其命名与口径，需可追溯到通用记录。
 
 同一原件可以支持所选标准的多条要求。在每个检查项中引用实际位置并写明证明范围。通用审查 JSON 的格式属于 Skill 约定。专用交付物的格式见所选配置及其引用。
+
+## 校验正式审查包
+
+从 Skill 仓库运行校验器，指定送审根目录和根目录内的审查文件。路径、源码位置及字段错误会逐条输出，退出码非零时修正记录后重跑。对于提交方实际违反的材料约定，在正式审查记录中以 `invalid_submission` 发现定位原因及修正方式。校验通过的记录也可以记载阻断决定。
+
+```sh
+python3 scripts/validate_assessment.py /path/to/submission-root
+# 使用其他记录位置时传入相对于送审根目录的路径
+python3 scripts/validate_assessment.py /path/to/submission-root --record acceptance/review/assessment.json
+```
+
+原件引用可用送审根目录内的相对文件路径，可附 `#L12`、`#L12-L15` 或 JSON 字段指针 `#/records/0`。外部原件使用 HTTP(S) 链接，或用本地索引定位受控系统记录。脚本检查本地文件及指定位置、外部链接结构、义务与检查的关联、发现及总体判定的一致性。审查者核实外部记录可访问且归属正确，并判断原件是否能证明有关义务。实际授权如有，按授权凭据填写对象字段 `authorizer`、`candidate`、`scope`、`at`、`basis`（原件引用）。技术门槛单独判断。
 
 ## 复验与关闭
 

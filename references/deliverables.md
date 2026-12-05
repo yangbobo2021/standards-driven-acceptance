@@ -42,7 +42,7 @@ acceptance/
 
 ## 判定和驳回反馈
 
-写入 `review/decision.json`，留存 `submission_id`、`candidate_id`、`scope`、`reviewer`、`decision`、`findings[]`、`release_authorization`，以及审查者填写的 `requirement_checks[]`，每个必验基线项一条。各项数据使用[通用检查项字段](assessment-record.md)，含证据指向、理由和 `evidence_sufficiency`。`reviewer` 记录实际审核者。没有实际授权证据时，`release_authorization` 填 `null`。有授权时记录决定人、候选、范围、时间及依据。
+写入 `review/decision.json`，留存 `submission_id`、`candidate_id`、`scope`、`reviewer`、`decision`、`findings[]`、`release_authorization`，以及审查者填写的 `requirement_checks[]`，每个必验基线项一条。各项数据使用[通用检查项字段](assessment-record.md)，含证据指向、理由和 `evidence_sufficiency`。`reviewer` 记录实际审核者。没有实际授权证据时，`release_authorization` 填 `null`。有授权时记录决定人、候选、范围、时间及依据。对新决定增设 `assessment` 引用，指向同目录的已校验通用记录。分别保留专用判定及通用判定，并核对两者候选、发现和放行状态。历史 `product_fail` 对应通用 `fail`。
 
 | 决定 | 含义 |
 |---|---|
