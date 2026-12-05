@@ -1,9 +1,10 @@
-"""Check run-bound original evidence and directed closure of behavioral findings."""
+"""Check run-bound evidence, directed retests and profile-specific closure."""
 
 from hashlib import sha256
 import re
 
 from validate_assessment import BLOCKERS, pointer_value, read_json, review_path, same_json
+from validate_assurance_retest import AssuranceRetest
 
 
 class RetestValidator:
@@ -122,6 +123,10 @@ class RetestValidator:
         closed = self.v.choices(item, "status", where, ("open", "closed")) == "closed"
         self.v.expect(self.checks.get(requirement) in (("pass",) if closed else BLOCKERS[:2]), f"{where}/status",
                       "an open finding must block its check; a closed finding requires a passing check")
+        method = closure_method(initial, historical.get("profile"))
+        if method != "behavior":
+            AssuranceRetest(self.v, self.sources, self.candidate).entry(item, where, initial, historical, method, closed)
+            return
         try:
             old_scope = historical["scope_review"]
             old_obligations = {obj["id"]: (obj["applicability"], obj["route"], obj["basis"], obj["reference"])
@@ -165,15 +170,16 @@ class RetestValidator:
             return
         try:
             historical = read_json(review_path(self.v.root, prior))
-            if not isinstance(historical, dict) or historical.get("schema_version") != 2 or historical.get("decision") != "fail":
-                raise ValueError("provide the initial version 2 assessment with the original fail decision")
+            if (not isinstance(historical, dict) or historical.get("schema_version") != 2 or
+                    historical.get("decision") not in BLOCKERS):
+                raise ValueError("provide the initial version 2 assessment with its original blocking decision")
             initial = [entry for entry in historical["findings"]
-                       if entry["kind"] == "fail" and entry.get("category") in ("behavior_violation", "code_defect")]
+                       if closure_method(entry, historical.get("profile")) is not None]
             findings = {entry["id"]: entry for entry in initial}
             if len(findings) != len(initial) or any(not isinstance(key, str) or not key for key in findings):
-                raise ValueError("initial run-based findings must have unique identifiers")
+                raise ValueError("initial findings in the closure scope must have unique identifiers")
             if not initial:
-                raise ValueError("initial assessment has no run-based finding to recheck")
+                raise ValueError("initial assessment has no finding supported by the current closure rules")
         except (KeyError, TypeError, AttributeError, OSError, RuntimeError, ValueError) as error:
             self.v.expect(False, "/retest/prior", str(error))
             return
@@ -182,8 +188,19 @@ class RetestValidator:
         for key, item, path in self.v.indexed(record.get("findings"), "/retest/findings", "id"):
             seen.add(key)
             if key not in findings:
-                self.v.expect(False, f"{path}/id", "unknown original run-based finding")
+                self.v.expect(False, f"{path}/id", "unknown original finding in the closure scope")
                 continue
             self.entry(item, path, findings[key], historical)
         missing = sorted(findings.keys() - seen)
         self.v.expect(not missing, "/retest/findings", f"missing original findings: {', '.join(missing)}")
+
+
+def closure_method(finding, profile):
+    kind, category = finding.get("kind"), finding.get("category")
+    if kind == "fail" and category in ("behavior_violation", "code_defect"):
+        return "behavior"
+    if profile == "nasa-std-8739-8b" and kind == "insufficient_evidence" and category == "evidence_gap":
+        return "nasa_mcdc"
+    if profile == "faa-ac-20-115d" and kind == "fail" and category == "test_process":
+        return "faa_reapproval"
+    return None

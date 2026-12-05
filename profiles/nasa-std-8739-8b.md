@@ -1,5 +1,7 @@
 # NASA-STD-8739.8B · 软件保证和软件安全
 
+关闭原始向量表或编号映射缺证时，按[覆盖补证关闭校验](../references/assessment-record.md#覆盖缺证和迟批的关闭校验)核对完整运行、原表和原观察。在项目条件允许时复用已有效的覆盖记录。
+
 配置 ID 为 `nasa-std-8739-8b`。使用 [NASA 标准原文](https://standards.nasa.gov/sites/default/files/standards/NASA/B/0/NASA-STD-87398-Revision-B_0.pdf)及 [SWE-219 手册](https://swehb.nasa.gov/spaces/SWEHBVD/pages/105709626/SWE-219%2B-%2BCode%2BCoverage%2Bfor%2BSafety%2BCritical%2BSoftware)。先按 §4.2、表 1 和项目依据确认适用性和危险可追溯的软件关键性。按此范围选取保证任务和验证证据。
 
 ## 专用交付物

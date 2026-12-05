@@ -1,5 +1,7 @@
 # FAA AC 20-115D · DO-178C 及 DO-333 证据
 
+关闭前置批准时序违约时，按[迟批后重新验证的关闭校验](../references/assessment-record.md#覆盖缺证和迟批的关闭校验)核对新批次的批准、冻结、授权验证角色和完整受影响用例。
+
 配置 ID 为 `faa-ac-20-115d`。使用 [FAA AC 20-115D](https://www.faa.gov/documentLibrary/media/Advisory_Circular/AC_20-115D.pdf) §§1、2、6、8 及按项目选用的其他段落。该 AC 是机载软件可接受途径之一。收集适用的 [RTCA DO-178C 和增补](https://www.rtca.org/do-178/) 原文及项目认可的认证依据。使用形式化方法取得目标信用时，按[DO-333](https://my.rtca.org/productdetails?id=a1B36000001IcffEAC)及相关适用规定处理增补。
 
 ## 专用交付物

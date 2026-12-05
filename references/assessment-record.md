@@ -11,7 +11,7 @@
 | `checks[]` | 每项含 `requirement`（义务 ID）、`status`（`pass`、`fail`、`insufficient_evidence` 或 `not_applicable`）、`evidence[]`（通过或失败时必有原件引用）、`reason`。每个必验或待确认义务都须有检查结论。 |
 | `checks[].evidence_sufficiency` | 每个必验项记录 `status`（`sufficient` 或 `insufficient`）、`covered`（已证范围）、`reasoning`（依据、关键覆盖及观察如何支撑结论）、`gaps[]`（未解决且会影响判定的缺口）。必验项给出通过时，状态必须为 `sufficient` 且 `gaps[]` 为空。 |
 | `evidence_conflicts[]` | 影响必验结论的证据矛盾，无矛盾时为空数组。每项含发现 `id`、`requirement`、`status`（`open` 或 `closed`）、`supporting[]` 和 `contrary[]` 原件引用、`reason` 及 `closure_evidence[]`。 |
-| `retest` | 复验有原始运行的行为违约或代码缺陷时填写。引用初审和受审的[结构化复验记录](#运行类发现的关闭校验)。 |
+| `retest` | 关闭有原始运行的[行为违约或代码缺陷](#运行类发现的关闭校验)，或有对应配置的[覆盖缺证和迟批](#覆盖缺证和迟批的关闭校验)时填写。 |
 | `decision`、`findings[]` | 总体判定及全部阻断项。每项含唯一 `id`、`kind`（阻断判定值）、`category`（归因类别）、`location`（文件字段、轨迹步骤或缺失材料应提供的位置）、`basis`（条款、项目判据或约定）、`observed`、`impact`、`fix`。涉及具体义务时填写 `requirement`。按下文填写 `evidence[]` 或 `attribution`。 |
 | `release_eligibility` | 评估技术放行时填写。总体判定为 `pass` 才能填 `eligible`，其余判定填 `blocked`，包括必需的送审格式不合格。 |
 | `release_authorization` | 涉及实际放行时记录授权人、对象、范围、时间及依据。涉及放行但缺少授权凭据时填 `null`。仅作符合性检查时可省略。 |
@@ -122,3 +122,14 @@ python3 scripts/validate_assessment.py /path/to/submission-root \
 | `supplements` | 材料名称映射到本地 JSON 对象引用。每个对象含 `kind`、`payload`、`binding`。`binding` 含 `run_id`、`candidate`、`target`、`verifier`、`receipt`（原运行对象引用）、`observation`（运行对象内的原观察指针）和 `receipt_sha256`（收据文件字节摘要）。按版本控制的材料在 `payload` 中提供 `artifact`（本地相对路径）和 `sha256`。 |
 
 校验器逐件比较绑定字段，核实原触发及其他批准场景的新运行，从原件重算输出并核对版本摘要。同一个制品修部署配置时，至少一项有前后证据的配置或组件摘要必须不同。归因可以随着补证完善，验收仍按新运行的实际结果决定是否关闭。审查者继续核实冻结计划的批准依据、原件真实性、诊断充分性及受影响场景是否选全。
+
+### 覆盖缺证和迟批的关闭校验
+
+同样用 `--retest-for` 指定初审，使校验器强制要求关闭记录。`retest.findings[]` 的 `id` 指向初审发现，`status` 为 `open` 或 `closed`，`plan` 引用已经批准、列入 `scope_review.sources` 的本地 JSON 对象。两种路径的计划均含 `finding_id`、`candidate`、`target`。开放项仍须阻断。关闭时提供与适用路径匹配的原件。审批、条件映射和适用范围由审查者核实来源及批准后冻结。
+
+| 路径 | 结构与核对条件 |
+|---|---|
+| **NASA 原始向量和映射补证** | `method` 为 `nasa_mcdc`。`plan` 增列 `initial_summary`（初审证据中标记向量表或映射缺失的摘要）、`component`、批准的完整 `receipt` 及 `receipt_sha256`、`condition_source`（源条件引用）、`conditions`（条件编号到零起算的 `input` 和布尔 `inverted`）。`coverage` 含 `receipt`、原始 LLVM 文本 `table` 路径和 `mapping` 本地 JSON 引用。映射对象含同一 `receipt`、`receipt_sha256`、`report_sha256` 和 `vectors`（工具编号到实际二进制输入串数组）。完整收据保留实际开始时间、候选、目标、组件、`report_sha256`、`complete_for_submitted_campaign` 和 `runs[]` 的原始输入、决策及输出。校验器对现行单决策 LLVM 格式复算编号和独立影响对。早期少采运行保留其原始覆盖结果。 |
+| **FAA 迟批后重新验证** | `method` 为 `faa_reapproval`。`plan` 增列 `initial_plan`、`initial_run`、`roles`（均引用初审原件）、`author`、已批准的可执行制品 `artifact` 和 `affected`（原受影响用例 ID 到 `inputs` 与 `expected`）。`campaign` 含 `approval`、`freeze`、`execution` 三份本地证据引用。批准记录含 `at`、候选、目标、作者、验证者、`tests`（用例 ID 到预期）；冻结记录含 `at` 和 `approval_sha256`；新执行含 `started_at`、候选、目标、作者、验证者、`command`（制品相对路径）、`freeze_sha256` 和 `observations`。各观察记录实际输入、`stdout`、`returncode`、`started_at`、`finished_at`。两种关联摘要均按 JSON 对象键排序、去空白、UTF-8 字节计算 SHA-256。所有时刻带时区。原迟批仍保留，批准须早于冻结，新执行须晚于冻结并覆盖全部受影响用例。 |
+
+FAA 的批准范围还应包含原执行中漏掉的适用用例。校验器以原受影响执行的输入作最低核对范围，并核对批准计划中的所有用例均实际执行。
