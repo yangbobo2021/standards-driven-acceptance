@@ -26,9 +26,12 @@ def reject_constant(value):
     raise ValueError(f"invalid JSON constant: {value}")
 
 
+def parse_json(text, *, parse_float=None):
+    return json.loads(text, object_pairs_hook=unique_object, parse_constant=reject_constant, parse_float=parse_float)
+
+
 def read_json(path):
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique_object,
-                      parse_constant=reject_constant)
+    return parse_json(path.read_text(encoding="utf-8"))
 
 
 def review_path(root, name):
@@ -39,6 +42,25 @@ def review_path(root, name):
     if not full.is_relative_to(root) or not full.is_file():
         raise ValueError("file must exist within the submission root")
     return full
+
+
+def pointer_slot(value, pointer):
+    """Resolve a non-root JSON Pointer to its existing container and key."""
+    if not isinstance(pointer, str) or not pointer.startswith("/"):
+        raise ValueError("use an exact JSON Pointer starting with /")
+    for token in pointer[1:].split("/"):
+        if re.search(r"~[^01]|~$", token):
+            raise ValueError("invalid JSON field pointer escape")
+        key = token.replace("~1", "/").replace("~0", "~")
+        parent = value
+        if isinstance(parent, dict) and key in parent:
+            value = parent[key]
+        elif isinstance(parent, list) and re.fullmatch(r"0|[1-9][0-9]*", key) and int(key) < len(parent):
+            key = int(key)
+            value = parent[key]
+        else:
+            raise ValueError("JSON field pointer does not resolve")
+    return parent, key
 
 
 def verify_reference(root, reference):
@@ -55,17 +77,7 @@ def verify_reference(root, reference):
     if not separator:
         return
     if anchor.startswith("/"):
-        value = read_json(path)
-        for token in anchor[1:].split("/"):
-            if re.search(r"~[^01]|~$", token):
-                raise ValueError("invalid JSON field pointer escape")
-            key = token.replace("~1", "/").replace("~0", "~")
-            if isinstance(value, dict) and key in value:
-                value = value[key]
-            elif isinstance(value, list) and re.fullmatch(r"0|[1-9][0-9]*", key) and int(key) < len(value):
-                value = value[int(key)]
-            else:
-                raise ValueError("JSON field pointer does not resolve")
+        pointer_slot(read_json(path), anchor)
         return
     match = re.fullmatch(r"L([1-9][0-9]*)(?:-L([1-9][0-9]*))?", anchor)
     if not match:

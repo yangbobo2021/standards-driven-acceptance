@@ -12,6 +12,6 @@ description: 使用项目已选定的一个标准及其版本规划、执行和�
 3. **选择方法并冻结。** [从适用原文和项目承诺建立义务清单](references/evidence-sufficiency.md#确认义务范围)，逐项映射到本轮验证、原件复用或有据的排除。按[验证方法约定](references/verification-methods.md#选择并冻结)选取证方法、原件和完成条件。按[计划冻结前的验证设计复核](references/evidence-sufficiency.md#冻结计划前)核对关键错误发生时是否会改变检查判定。保留冻结版及待补项。
 4. **确定复用范围并取证。** 先按[证据复用与复验约定](references/evidence-reuse.md)逐项判断现有原件能支持哪些结论。只补录或修正送审材料时，核对差异和原始证据后复用。缺口需要重新取证时，执行受影响项及必要回归，保留实际输入、工具或角色、候选、环境和[方法所需证据](references/verification-methods.md#各方法的取证要求)。每轮按[取证决策规则](references/verification-methods.md#加测换方法与结束)记录加测、换方法、结束或阻断的依据。换方法前[固定验证条件和证据精度](references/evidence-reuse.md#换方法前固定验证条件)。送审时按[实际证据索引约定](references/deliverable-plan.md#送审时建立实际证据索引)把冻结项与实际文件、运行及可定位内容关联起来，保留冻结版。
 5. **独立审查。** 从原始依据反查义务清单，再核对索引、原件、身份和来源。按[证据推理充分性规约](references/evidence-sufficiency.md)逐项复核覆盖、设计、断言、观察和结论，处理影响必验结论的[矛盾证据](references/evidence-sufficiency.md#证据相互矛盾时)。按[审查记录约定](references/assessment-record.md)填写并校验正式审查包，按适用范围给出决定。单独记录技术门槛和实际授权。
-6. **复审并关闭缺口。** 按[复验记录约定](references/assessment-record.md#复验与关闭)把初审缺口、修复或补证、影响范围、复验证据和关闭理由串起来。保留各轮原件和决定，未解决的必验缺口继续阻断。重新汇总并校验本轮审查包。
+6. **复审并关闭缺口。** 按[整改指令定位约定](references/assessment-record.md#整改指令的定位)写清文件、字段及动作，定位未明确时阻止自动修改。按[复验记录约定](references/assessment-record.md#复验与关闭)把初审缺口、修复或补证、影响范围、复验证据和关闭理由串起来。保留各轮原件和决定，未解决的必验缺口继续阻断。重新汇总并校验本轮审查包。
 
 没有对应配置时，按已选标准版本的适用原文制作本次交付物清单，标明本次映射。关键条款、格式或来源无法核实时，将受影响项标为证据不足。
