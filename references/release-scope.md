@@ -30,12 +30,12 @@
 
 ## 执行放行校验
 
-批准文件与摘要由审查者从独立渠道取得。放行流水线使用 `--for-release`，复验可同时带 `--retest-for`。阻断判定和不成立的通过记录都返回非零。校验器通过后仍由项目记录实际授权。
+批准文件与摘要由审查者从独立渠道取得。放行流水线使用 [完整放行命令](release-quality.md#执行命令)，复验可同时带 `--retest-for`。阻断判定和不成立的通过记录都返回非零。校验器通过后仍由项目记录实际授权。
 
 ```sh
-python3 scripts/validate_assessment.py /path/to/submission-root --for-release \
+python3 scripts/validate_assessment.py /path/to/submission-root \
   --release-approval /path/to/independent/approval.json \
   --release-approval-sha256 "$approved_digest"
 ```
 
-记录即使未填写放行字段，只要声称 `pass`，当前校验器也要求独立批准和条件证据。可用 `--record-only` 只查历史或中间记录，输出标明未评估技术放行，这个模式和 `--for-release` 互斥。若检查发现缺批准、漏义务、条件不足或错绑，将当前决定记录为证据不足；可信原件证明违约时，按正式记录的行为违约规约留证。已发现的来源问题在裁定前阻断。批准映射若误读原文，机械一致性检查无法自行恢复漏掉的义务。
+上例核对当前审查记录及批准范围，输出标明尚未完成最终放行检查。记录即使未填写放行字段，只要声称 `pass`，也要求独立批准和条件证据。可用 `--record-only` 只查历史或中间记录，这个模式和 `--for-release` 互斥。若发现缺批准、漏义务、条件不足或错绑，将当前决定记录为证据不足；可信原件证明违约时，按正式记录的行为违约规约留证。已发现的来源问题在裁定前阻断。批准映射若误读原文，机械一致性检查无法自行恢复漏掉的义务。

@@ -79,10 +79,10 @@ python3 scripts/apply_json_repair.py /path/to/submission-root review/repair.json
 
 ## 校验正式审查包
 
-从 Skill 仓库运行校验器，指定送审根目录和根目录内的审查文件。路径、源码位置及字段错误会逐条输出，退出码非零时修正记录后重跑。对于提交方实际违反的材料约定，在正式审查记录中以 `invalid_submission` 发现定位原因及修正方式。校验通过的记录也可以记载阻断决定。
+从 Skill 仓库运行校验器，指定送审根目录和根目录内的审查文件。路径、源码位置及字段错误会逐条输出，退出码非零时修正记录后重跑。对于提交方实际违反的材料约定，在正式审查记录中以 `invalid_submission` 发现定位原因及修正方式。校验通过的记录也可以记载阻断决定。部署流水线使用[完整放行命令](release-quality.md#执行命令)。
 
 ```sh
-python3 scripts/validate_assessment.py /path/to/submission-root --for-release \
+python3 scripts/validate_assessment.py /path/to/submission-root \
   --release-approval /path/to/independent/approval.json --release-approval-sha256 "$approved_digest"
 # 查验历史或中间记录结构，输出明确标记未评估技术放行
 python3 scripts/validate_assessment.py /path/to/submission-root --record-only

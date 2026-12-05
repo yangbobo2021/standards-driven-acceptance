@@ -472,13 +472,20 @@ def main():
     parser.add_argument("--retest-for", help="require a retest ledger for this initial v2 assessment path relative to root")
     parser.add_argument("--release-approval", type=Path, help="independent approval file outside the submission root")
     parser.add_argument("--release-approval-sha256", help="file digest obtained through the independent approval channel")
-    parser.add_argument("--for-release", action="store_true", help="return success only for a validated technical pass")
+    parser.add_argument("--for-release", action="store_true", help="recompute independent quality and produce verified launch inputs")
+    parser.add_argument("--quality-contract", type=Path, help="independent quality contract outside the submission root")
+    parser.add_argument("--quality-contract-sha256", help="contract digest from its independent channel")
+    parser.add_argument("--deployment-input", type=Path, help="directory of the artifact and configuration files to activate")
+    parser.add_argument("--verified-deployment", type=Path, help="fresh output directory for the verified launch snapshot")
     parser.add_argument("--record-only", action="store_true", help="check record structure and references without evaluating release")
     args = parser.parse_args()
     if args.historical_v1 and args.retest_for is not None:
         parser.error("--retest-for requires current version 2 validation")
     if (args.record_only or args.historical_v1) and (args.for_release or args.release_approval or args.release_approval_sha256):
         parser.error("record-only and historical checks cannot evaluate technical release")
+    release_inputs = (args.quality_contract, args.quality_contract_sha256, args.deployment_input, args.verified_deployment)
+    if any(release_inputs) and not args.for_release:
+        parser.error("quality and deployment inputs require --for-release")
     root = args.root.resolve()
     try:
         record = read_json(review_path(root, args.record))
@@ -488,18 +495,37 @@ def main():
     validator = Validator(root, historical_v1=args.historical_v1)
     validator.validate(record, retest_for=args.retest_for)
     record_only = args.historical_v1 or args.record_only
+    payload = None
     if not validator.errors and not record_only and record["decision"] == "pass":
         from validate_release_scope import ReleaseScope
 
-        ReleaseScope(validator).validate(record, args.release_approval, args.release_approval_sha256)
+        scope = ReleaseScope(validator)
+        approval = scope.validate(record, args.release_approval, args.release_approval_sha256)
+        if args.for_release and not validator.errors:
+            from validate_release_quality import QualityContract
+            from verify_deployment_snapshot import verify_deployment
+
+            deployment = QualityContract(scope).validate(
+                record, approval, args.quality_contract, args.quality_contract_sha256,
+                args.release_approval, args.release_approval_sha256,
+            )
+            if not validator.errors:
+                try:
+                    if args.verified_deployment is not None and args.verified_deployment.resolve().is_relative_to(root):
+                        raise ValueError("verified deployment output must be outside the submission root")
+                    payload = verify_deployment(args.deployment_input, args.verified_deployment, deployment)
+                except (OSError, RuntimeError, KeyError, TypeError, ValueError, AttributeError) as error:
+                    validator.expect(False, "/release_deployment", str(error))
     if validator.errors:
         print("\n".join(validator.errors), file=sys.stderr)
         return 1
     if record_only:
         validation = "valid v1 archive; attribution unchecked" if args.historical_v1 else "valid record"
         print(f"{args.record}: {validation} ({record['decision']}); technical release not evaluated")
+    elif payload is not None:
+        print(f"{args.record}: release checks passed; launch only from {payload}")
     elif record["decision"] == "pass":
-        print(f"{args.record}: valid record (pass); independent release approval verified")
+        print(f"{args.record}: valid record (pass); independent release approval verified; final release checks not performed")
     else:
         print(f"{args.record}: valid record ({record['decision']}); technical release blocked")
         if args.for_release:

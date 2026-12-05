@@ -111,6 +111,7 @@ class ReleaseScope:
                     states = [item["state"] for req, item in required.values() if req == requirement]
                     expect(all(any(same_json(value, state) for state in states) for value in reachable),
                            f"{path}/approval/obligations/{requirement}/conditions", "approved full coverage omits a reachable state")
+            return approved
         except (OSError, RuntimeError, KeyError, TypeError, ValueError, AttributeError) as error:
             expect(False, path, f"release approval or evidence unavailable: {error}")
 
