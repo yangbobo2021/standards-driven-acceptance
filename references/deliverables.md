@@ -26,6 +26,7 @@ acceptance/
 
 ## 冻结、送审和复验
 
+- 按[验证方法约定](verification-methods.md)落实计划中的 `method`、`evidence_required` 和取证结束条件。共享的证据缺口、选择理由和取证阶段决定可记录在计划或等价的可追溯材料中。
 - 按[设计复核规约](evidence-sufficiency.md#冻结计划前)将目标错误与可区分的检查写入计划或随计划冻结的设计记录。独立记录时在 `plan.json` 中引用位置和身份。
 - `submission.json` 和 `results.json` 可共同作为[实际证据索引](deliverable-plan.md#送审时建立实际证据索引)。以计划检查 ID 对齐，在结果中说明缺项、拆分、替代及其他差异。无法由现有字段表达时，可在 `submission.json` 中引用补充索引。
 - 仅补交付清单、索引或报告时，新版 `submission.json` 引用原 `plan.json`、原基线、原结果和收据。清单及复用记录可列为补充索引。核对清单与原计划、原件和项目规则并记录补录时间，保留原运行关系。
