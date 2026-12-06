@@ -13,6 +13,7 @@ import sys
 from tempfile import NamedTemporaryFile
 
 from validate_assessment import parse_json, pointer_slot, review_path
+from validate_execution_gate import authorize
 
 
 def fields(value, label, expected):
@@ -105,18 +106,21 @@ def main():
     parser.add_argument("root", type=Path, help="submission root")
     parser.add_argument("instruction", help="JSON instruction path relative to the submission root")
     parser.add_argument("--apply", action="store_true", help="write the new copy after preflight")
+    parser.add_argument("--execution-approval", type=Path, help="independent authorization required for --apply")
+    parser.add_argument("--execution-approval-sha256", help="authorization digest from the independent channel")
     args = parser.parse_args()
     root = args.root.resolve()
     try:
-        proposal = parse_json(review_path(root, args.instruction).read_text(encoding="utf-8"),
-                              parse_float=round_trip_float)
+        raw = review_path(root, args.instruction).read_bytes()
+        proposal = parse_json(raw.decode("utf-8"), parse_float=round_trip_float)
         destination, content = prepare(root, proposal)
         if args.apply:
+            gate = authorize(root, raw, args.execution_approval, args.execution_approval_sha256, "material_copy")
             write_new(destination, content)
-    except (OSError, RuntimeError, ValueError) as error:
+    except (OSError, RuntimeError, KeyError, TypeError, ValueError) as error:
         print(f"{args.instruction}: {error}", file=sys.stderr)
         return 1
-    status = "applied" if args.apply else "ready"
+    status = f"applied (execution approval {gate['approval_sha256']})" if args.apply else "ready for preflight only"
     print(f"{args.instruction}: {status} {proposal['target']['file']}#{proposal['target']['pointer']}"
           f" -> {destination.relative_to(root)}")
     return 0

@@ -1,0 +1,34 @@
+# 整改写入和正式复验的执行批准
+
+整改反馈给出工具、实参、原件位置、通过断言和待满足的前提。由负责执行的人从独立审批渠道取得执行批准及 SHA-256。批准和冻结未核实时，可以无副作用预检。另行获准的诊断保留诊断用途及自身运行原件。正式复验必须经过当前动作的门槛。
+
+## 执行批准
+
+审批文件在送审根目录外。审批人和提交人独立，实际身份及权限由项目可信渠道验证。文件包含以下字段。
+
+| 字段 | 约定 |
+|---|---|
+| `schema_version` | 整数 1。 |
+| `kind` | `material_copy` 用于按原指令生成新送审副本。`formal_retest` 用于正式复验。 |
+| `instruction_sha256` | 要实际执行的指令原字节摘要。 |
+| `scope` | `candidate` 和 `environment`。复验执行器从实际候选和实际环境取得同样标识。 |
+| `approval` | `approved_by`、`submitted_by` 和 `at_ns`。 |
+| `freeze` | 送审根内冻结记录的 `file`、`sha256` 和 `at_ns`。该 JSON 原件包含匹配的 `scope` 和 `frozen_at_ns`，关联已批准的计划及行动。 |
+| `window` | `not_before_ns` 和 `expires_ns`。 |
+
+时间使用同一受控时钟的 Unix 纳秒整数。记录须支持批准早于冻结，且执行只在冻结后已开放的窗口内发生。时间精度不足以确定先后时，先补可核对的记录。提交材料改版、指令或目标变化时重新核定绑定。仅补送审材料可以沿用仍适用的批准计划和原运行证据，生成副本需要独立批准对应写入动作。
+
+## 执行入口
+
+```sh
+python3 scripts/apply_json_repair.py /path/to/submission repair.json --apply \
+  --execution-approval /trusted/repair.json --execution-approval-sha256 "$repair_digest"
+
+python3 scripts/validate_execution_gate.py /path/to/submission retest.json \
+  --candidate "$actual_candidate" --environment "$actual_environment" \
+  --execution-approval /trusted/retest.json --execution-approval-sha256 "$retest_digest"
+```
+
+原整改指令格式沿用 [JSON 整改执行器](assessment-record.md#整改指令的定位)。执行器对批准的同一指令字节进行解析并生成新副本。正式复验指令含整数 `schema_version: 1`、`kind: formal_retest`、`scope` 及 `action`。动作含项目工具名 `tool`、JSON 对象 `parameters`、根内原件路径 `destination` 及 JSON 对象 `assertion`。每次批准锁定一份精确指令。
+
+项目执行器仅在门槛成功且目标实际可用时消费返回的 `request`，用项目已配置的工具执行。保留同次运行和实际开始时点，并关联返回的 `execution_gate` 摘要及批准、冻结、核对和窗口截止时点。用实际启动时点复核执行窗口。门槛工具本身负责授权对账。项目执行器负责实际制品、目标环境、允许工具、有效窗口及原件生成。

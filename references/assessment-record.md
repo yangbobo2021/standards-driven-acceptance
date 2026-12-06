@@ -70,11 +70,12 @@
 | `source` | 含经复核的补件 `file`、`pointer` 和 `sha256`。替换值从这个字段取得。 |
 | `output` | 送审根目录内的新 JSON 文件相对路径。已有文件或别名均不可覆盖。 |
 
-以 `/materials/E2/data/target` 为例，执行器逐段解析精确字段。路径、文件摘要或旧值不符即退出并给出具体位置。如果现有 JSON 数值在写副本时会损失精度，也停止自动替换。默认只预检。在项目允许应用这条指令时增加 `--apply` 生成副本，实际验收仍以复审结果为准。
+以 `/materials/E2/data/target` 为例，执行器逐段解析精确字段。路径、文件摘要或旧值不符即退出并给出具体位置。如果现有 JSON 数值在写副本时会损失精度，也停止自动替换。默认只预检。在项目允许应用这条指令时，按[执行门槛](execution-gate.md)提供独立审批和摘要，增加 `--apply` 生成副本。实际验收仍以复审结果为准。
 
 ```sh
 python3 scripts/apply_json_repair.py /path/to/submission-root review/repair.json
-python3 scripts/apply_json_repair.py /path/to/submission-root review/repair.json --apply
+python3 scripts/apply_json_repair.py /path/to/submission-root review/repair.json --apply \
+  --execution-approval /trusted/repair.json --execution-approval-sha256 "$repair_digest"
 ```
 
 ## 校验正式审查包

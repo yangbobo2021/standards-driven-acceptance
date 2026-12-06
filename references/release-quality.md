@@ -10,10 +10,22 @@
 |---|---|
 | `nearest_rank_p95_http` | 合同含整数 `sample_count`、`max_p95_ms` 和 `http_status`。原始抓取含 `samples[]`，每项有整数 `elapsed_ns`、`status`。校验器核对采样数、逐次 HTTP 状态并从时长计算最近秩 p95。冻结的直接断言须包含 `within_budget: true`、`all_http_succeeded: true` 和不宽于合同的 `max_p95_ms`。更严格的批准阈值也须满足。 |
 | `json_fields_equal` | 合同的 `fields` 指定应检查的完整 JSON 值。冻结的直接断言 `expected` 须保留每项要求，原始抓取的 `values` 从实际结果读取。脚本逐项比较，包括批准时另外增加的断言。业务持久化、金额和重复记录等可直接核验的观察应使用实际读取结果。 |
+| `artifact_sha256` | 合同含批准的 `filename`、`sha256`。冻结断言含相同字段。采集对象的 `artifact` 指向该次运行实际产出的文件。校验器核对原始文件名及字节，例如浏览器实际下载的回执。 |
+| `raw_json_equal` | 合同含命名的观察 `source` 和 `pointers`。每个键是相对于原件对象 `data` 的精确 JSON 指针，对应批准的值。冻结的 `expected` 与 `pointers` 一致。核对的内容可包括实际账本行、同一业务会话及关键输入。 |
 | `model_traces` | 从[独立批准的测试模型](model-coverage.md)重新派生覆盖项，按原始输入、会话、顺序及输出核对。计划和合同都须绑定同一模型。 |
 | `reviewed_evidence` | 适用于需要解释的证据。合同含 `criterion`，与原批准标准一致。继续按正式审查约定核对独立复核结论及其原件。可以机械复算的条件采用对应复算方法。 |
 
 对可复算条件，独立审批另加 `quality_evidence`，按条件 ID 指向 `captures` 内的原始抓取文件和精确 JSON 指针。原始对象还含 `id`、`requirement`、`state`、`run_id`、`candidate`、`environment`。必须与正式观察的同一次已批准运行对应。复算从独立批准所绑定的原始数据开始，测试通过标志和投影后的观测仅供审核定位。要求或状态不一致、原始证据缺失或错绑、合同判据没有进入计划、原始数据不达标均阻断。可信原件证明实际质量违约时按正式审查记录保留失败依据。
+
+### 实际观察的冻结与索引
+
+冻结前从项目承诺确认成功必须具备的实物或可独立核实的业务结果。为实际下载采用文件字节，为实际持久化采用对账本的直接读取。事件触发标志和 HTTP 成功响应分别保留其观察范围。计划检查结果须能区分这些信号全绿但业务结果缺失的情况。项目采集工具必须能取得承诺所需的原件，并记录该原件与本轮候选、环境和运行的对应关系。
+
+对 `artifact_sha256`、`raw_json_equal` 和带 `load` 的 `nearest_rank_p95_http`，独立批准的条件和冻结计划都须有 `observation` 对象，含 `method` 和 `source`。文件字节用 `file_bytes`，负荷原件用 `http_request_timing`，结构化原件采用合同中的命名来源，例如 `database_readback`。实际采集对象中的 `source` 须相符。文件字节从本轮独立采集目录取得，再绑定到产出运行。
+
+这三类条件须在审查项的 `evidence` 列出 `quality_evidence` 指向的精确原件指针。该原件和直接观察收据各有文件及摘要。文件字节条件同时列出实际产出的文件路径，且文件本身进入 `captures`。数据及产物来源由可信采集方判断，脚本按已核验的原件重算。
+
+并行性能门槛在合同及冻结断言的 `load` 记录 `workers`、`min_concurrency` 和生效 `configuration`。采集对象的 `workload` 记录实际 `workers` 和 `configuration`。`samples[]` 每项增加同一时钟域的 `start_ns` 与 `end_ns`。校验器从时间区间复算峰值并发，并核对生效配置、状态、耗时和 p95。
 
 ## 部署快照
 

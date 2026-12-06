@@ -177,6 +177,8 @@ class ReleaseScope:
         expect = self.validator.expect
         method = self.validator.choices(approved, "method", where, ("exact_json", "reviewed_evidence"))
         context = {"id": key, "requirement": requirement, "state": approved["state"], "method": method}
+        if "observation" in approved:
+            context["observation"] = approved["observation"]
         if method == "exact_json":
             context["expected"] = approved["expected"]
         else:
