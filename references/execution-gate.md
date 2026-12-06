@@ -18,6 +18,16 @@
 
 时间使用同一受控时钟的 Unix 纳秒整数。记录须支持批准早于冻结，且执行只在冻结后已开放的窗口内发生。时间精度不足以确定先后时，先补可核对的记录。提交材料改版、指令或目标变化时重新核定绑定。仅补送审材料可以沿用仍适用的批准计划和原运行证据，生成副本需要独立批准对应写入动作。
 
+## 整改格式预检
+
+交接正式复验时，对将送批的指令和计划先运行只读预检。按报错中的文件和 JSON 位置修正后再送独立批准。
+
+```sh
+python3 scripts/validate_retest_instruction.py /path/to/submission instruction.json --plan draft-plan.json
+```
+
+`candidate` 和 `environment` 只能写在指令的 `scope` 对象内。计划使用 `conditions` 时，按条件 ID 保存各条观察。文件摘要观察为 `{"method":"artifact_sha256","source":"file_bytes"}`。带负荷原件的观察为 `{"method":"nearest_rank_p95_http","source":"http_request_timing"}`；原始 JSON 使用 `raw_json_equal` 及项目批准的原件来源名。正式复验若在 `action.assertion.conditions` 内提交结构化条件，用同一 ID 在计划 `conditions` 中保存相同对象。执行门槛用实际批准的指令和冻结原件复检这些格式及匹配。通过预检只确认格式及该映射，独立审批继续核对原始义务、内容判据和实际候选。
+
 ## 执行入口
 
 ```sh

@@ -10,14 +10,7 @@ import sys
 import time
 
 from validate_assessment import parse_json, review_path, same_json
-
-
-def scope_fields(value):
-    if not isinstance(value, dict) or set(value) != {"candidate", "environment"}:
-        raise ValueError("execution scope must specify candidate and environment")
-    if any(not isinstance(item, str) or not item.strip() for item in value.values()):
-        raise ValueError("candidate and environment must be nonempty text")
-    return value
+from validate_retest_instruction import instruction_format, plan_format, scope_fields
 
 
 def candidate_identity(path, declared):
@@ -35,7 +28,7 @@ def candidate_identity(path, declared):
             "declared_sha256": declared, "actual_sha256": actual}
 
 
-def authorize(root, instruction_bytes, approval_path, approval_digest, kind, scope=None, *, checked_at_ns=None):
+def authorize(root, instruction_bytes, approval_path, approval_digest, kind, scope=None, *, request=None, checked_at_ns=None):
     """Verify the exact instruction bytes the caller will consume."""
     if approval_path is None or approval_digest is None:
         raise ValueError("execution needs --execution-approval and --execution-approval-sha256 from the independent channel")
@@ -72,6 +65,8 @@ def authorize(root, instruction_bytes, approval_path, approval_digest, kind, sco
     frozen_record = parse_json(frozen_bytes.decode("utf-8"))
     if not same_json(frozen_record["scope"], approved_scope) or not same_json(frozen_record["frozen_at_ns"], frozen_at):
         raise ValueError("frozen plan scope or timestamp differs from the independent execution approval")
+    if request is not None:
+        plan_format(frozen_record, request)
     now = time.time_ns() if checked_at_ns is None else checked_at_ns
     if type(now) is not int or not starts <= now < ends:
         raise ValueError("the approved execution window is closed")
@@ -83,22 +78,11 @@ def authorize(root, instruction_bytes, approval_path, approval_digest, kind, sco
 def authorize_retest(root, raw, approval_path, approval_digest, candidate, environment, *, checked_at_ns=None):
     request = parse_json(raw.decode("utf-8"))
     actual_scope = scope_fields({"candidate": candidate, "environment": environment})
-    if not isinstance(request, dict) or type(request.get("schema_version")) is not int or request["schema_version"] != 1:
-        raise ValueError("expected formal retest instruction schema_version 1")
-    if request["kind"] != "formal_retest" or not same_json(scope_fields(request["scope"]), actual_scope):
+    instruction_format(request, root)
+    if not same_json(request["scope"], actual_scope):
         raise ValueError("retest instruction must match the actual execution scope")
-    action = request["action"]
-    if (not isinstance(action, dict) or not isinstance(action.get("tool"), str) or not action["tool"].strip()
-            or not isinstance(action.get("parameters"), dict)
-            or not isinstance(action.get("assertion"), dict) or not action["assertion"]):
-        raise ValueError("formal retest requires a named project tool, parameters and a structured assertion")
-    destination = Path(action["destination"])
-    if (destination.is_absolute() or not destination.parts or ".." in destination.parts
-            or not (root / destination).resolve().is_relative_to(root)):
-        raise ValueError("formal retest needs an evidence destination within the submission root")
-    json.dumps(request, allow_nan=False)
     return request, authorize(root, raw, approval_path, approval_digest, "formal_retest", actual_scope,
-                              checked_at_ns=checked_at_ns)
+                              request=request, checked_at_ns=checked_at_ns)
 
 
 def main():
