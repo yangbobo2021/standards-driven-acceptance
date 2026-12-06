@@ -56,25 +56,39 @@ def validate_scope_contract(scope):
 
 def check_scope(root, scope):
     issues, snapshots = [], {}
+    blocked_files = set()
+    blocked_refs = set()
 
     def snapshot(file):
         if file not in snapshots:
             snapshots[file] = draft_json(root, file, parse_float=Decimal)
         return snapshots[file]
 
+    def source_error(ref, error):
+        file, pointer = location(ref)
+        issues.append({"code": "unverified_scope_source", "file": file, "pointer": pointer,
+                       "reason": str(error), "repair": [{"action": "restore_approved_source_or_reapprove", "reference": ref}]})
+
     def inspect(ref, *, require_text=False):
         file, pointer = location(ref)
+        if file in blocked_files or ref in blocked_refs:
+            return None, False
         try:
             document, digest = snapshot(file)
             if file in scope["sources"] and digest != scope["sources"][file]:
                 raise ValueError("bytes differ from the independently approved source")
+        except (OSError, RuntimeError, ValueError) as error:
+            blocked_files.add(file)
+            source_error(ref, error)
+            return None, False
+        try:
             value = pointer_value(document, pointer)
             if require_text and not text(value):
                 raise ValueError("expected a nonempty text value at the registered field")
             return value, True
-        except (OSError, RuntimeError, ValueError) as error:
-            issues.append({"code": "unverified_scope_source", "file": file, "pointer": pointer,
-                           "reason": str(error), "repair": [{"action": "restore_approved_source_or_reapprove", "reference": ref}]})
+        except ValueError as error:
+            blocked_refs.add(ref)
+            source_error(ref, error)
             return None, False
 
     versions = {}
