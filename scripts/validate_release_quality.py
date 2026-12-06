@@ -39,6 +39,9 @@ class QualityContract:
             if missing or extra:
                 raise ValueError(f"contract must cover the approved condition set; missing={missing!r}, unapproved={extra!r}")
             observations = {row["id"]: row["observation"] for row in record["release_scope"]["conditions"]}
+            from validate_assurance_level import AssuranceLevel
+
+            AssuranceLevel(self.scope).validate(record, approved, contract, all_approved, observations)
             evidence_refs = self.scope.object(approved.get("quality_evidence", {}))
             for key in sorted(evidence_refs.keys() - conditions.keys()):
                 self.expect(False, f"{label}/conditions/{key}", "raw quality evidence references an unknown condition")
