@@ -61,9 +61,25 @@ python3 scripts/validate_prefreeze_repair.py /path/to/draft-root review/location
 
 ```json
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "kind": "prefreeze_plan",
   "project": "project-id",
+  "scope": {
+    "standard_version": "Example Standard 1.1",
+    "version_authority": "客户签约负责人及项目验收负责人",
+    "sources": {
+      "agreement.json": "<SHA-256 of the authoritative agreement>",
+      "baseline.json": "<SHA-256 of the project acceptance baseline>"
+    },
+    "version_refs": ["agreement.json#/standard_version", "baseline.json#/standard_version"],
+    "claims": [
+      {
+        "reference": "release-claim.json#/claim",
+        "approved_text": "本交付仅声明 REQ-7 在批准范围内通过。",
+        "approval_basis": ["baseline.json#/approved_claim_scope"]
+      }
+    ]
+  },
   "obligations": {
     "REQ-7": {
       "CHECK-A": {"file": "plan.json", "parent_pointer": "/checks", "definition": {"method": "replay", "expected": 0}},
@@ -75,6 +91,10 @@ python3 scripts/validate_prefreeze_repair.py /path/to/draft-root review/location
 
 每个义务 ID 对应由该批准要求的全部检查。每个检查 ID 是所列父对象的直接成员键，`definition` 是该成员完整的 JSON 对象。各检查可登记在不同文件或父对象。审查记录以 `id` 标记项目，每项义务以 `coverage[]` 的 `basis`、`status` 和 `check_ids` 记录。可冻结的记录使用 `decision: "ready_to_submit_freeze"`，各项为 `covered`，且 `findings` 为空。
 
+批准文件的 `scope.sources` 锁定所有有效版本依据以及声明批准原件的相对路径和字节摘要。用 `version_refs` 指向各份原件的版本字段，逐个对照同一批准版本。原始依据仅有人工可读格式时，独立批准者核实版本摘录与原件、登记原件位置，并批准准确的结构化摘录。保留旧版和授权确认。冲突时由登记的授权人确认哪份依据对本次交付有效，再用有据的新版本范围批准复验。
+
+`claims` 登记本轮实际送审或拟对外发布的声明字段，逐字对照独立批准的完整表述。`approval_basis` 指到批准范围或确认记录。声明和相关原件可以有多个，各地址用文件加 JSON Pointer。声明超出批准时，先将实际字段收回到批准表述。确需扩展时，独立批准新增适用义务并补齐证据。对外宣称及人工可读原件与这些结构化字段的一致性也须由送审方和独立审查者核实。
+
 ```sh
 # 自动补项前，核对所选 finding 的 basis、location 和可选的接手记录
 python3 scripts/validate_prefreeze.py /path/to/draft-root review/answer.json \
@@ -83,10 +103,10 @@ python3 scripts/validate_prefreeze.py /path/to/draft-root review/answer.json \
 
 # 草案修订并复核后，冻结前逐项校验
 python3 scripts/validate_prefreeze.py /path/to/draft-root review/answer.json \
-  --approval /independent/plan-approval.json --approval-sha256 "$approved_digest"
+  --approval /independent/plan-approval.json --approval-sha256 "$approved_digest" --require-scope
 ```
 
-整改模式核对检查 ID、文件和父路径是否与批准登记一致，输出 `ready_for_draft_edit` 时才可按该版文件起草修改。若提供接手记录，须保持项目、义务和位置一致。冻结模式逐条核对覆盖表、实际登记及完整批准定义。已存在且定义有效的检查漏登记时，只补覆盖表对应 ID，保留适用的既有原件。任一必验项缺失、错绑或定义变化都阻断。成功输出 `ready_for_freeze` 与核对过的计划、审查记录和批准摘要。冻结时使用同一批字节，任何一份改动后重新校验。校验器为只读，实际冻结和执行授权依据[执行门槛](execution-gate.md)另行记录。
+整改模式核对检查 ID、文件和父路径是否与批准登记一致，输出 `ready_for_draft_edit` 时才可按该版文件起草修改。若提供接手记录，须保持项目、义务和位置一致。冻结模式核对版本依据和声明，并逐条核对覆盖表、实际登记及完整批准定义。已存在且定义有效的检查漏登记时，只补覆盖表对应 ID，保留适用的既有原件。任一必验项缺失、错绑或定义变化都阻断。正式冻结使用同时带有 `ready_for_freeze` 和 `scope_validation: verified` 的结果，记录核对过的范围、计划、审查记录和批准摘要。旧版批准仍可用于历史检查，输出的范围状态为 `not_checked`。冻结时使用同一批字节，材料改动后重新校验。校验器为只读，实际冻结和执行授权依据[执行门槛](execution-gate.md)另行记录。
 
 ## 逐项复核
 
