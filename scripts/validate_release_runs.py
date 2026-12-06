@@ -21,6 +21,7 @@ def action_covers(condition_id, expected, assertion, legacy_fields):
 
 def verify_execution_binding(scope, approval_dir, approved, requirement, condition_id, condition, binding):
     target = approved["scope"]
+    candidate = scope.evidence_candidate(condition_id, target)
     reference = binding["original"]
     if approved.get("quality_evidence", {}).get(condition_id) != reference:
         raise ValueError("reference this condition's independently approved same-run original")
@@ -31,7 +32,7 @@ def verify_execution_binding(scope, approval_dir, approved, requirement, conditi
     observation = scope.object(pointer_value(receipt, pointer))
     expected_origin = {
         "id": condition_id, "requirement": requirement, "state": condition["state"],
-        "run_id": binding["run_id"], "candidate": target["candidate"], "environment": target["environment"],
+        "run_id": binding["run_id"], "candidate": candidate, "environment": target["environment"],
     }
     if any(key not in observation or not same_json(observation[key], value)
            for key, value in expected_origin.items()):
@@ -45,7 +46,7 @@ def verify_execution_binding(scope, approval_dir, approved, requirement, conditi
     run_root = instruction_file.parent
     instruction, gate, freeze_path = verify_execution(
         run_root, instruction_file.read_bytes(), receipt, approval_path, permit["sha256"],
-        target["candidate"], target["environment"],
+        candidate, target["environment"],
     )
     # Use the immutable freeze from that execution, not the plan assembled for current release.
     freeze_file = review_path(run_root, freeze_path).relative_to(scope.root).as_posix()

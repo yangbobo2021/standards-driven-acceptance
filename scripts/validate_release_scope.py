@@ -3,6 +3,7 @@ from collections import defaultdict
 from hashlib import sha256
 
 from validate_assessment import parse_json, pointer_value, review_path, same_json
+from validate_evidence_reuse import validate_reuse
 
 
 class ReleaseScope:
@@ -10,6 +11,10 @@ class ReleaseScope:
         self.validator = validator
         self.root = validator.root
         self.files = {}
+        self.reuse = {}
+
+    def evidence_candidate(self, key, target):
+        return self.reuse[key]["source_candidate"] if key in self.reuse else target["candidate"]
 
     def object(self, value):
         if not isinstance(value, dict):
@@ -70,7 +75,7 @@ class ReleaseScope:
             self.checked_file(plan_file, frozen["sha256"])
             expect(record["scope_review"]["frozen_plan"] == plan_file, f"{path}/frozen_plan",
                    "formal review must reference the independently pinned frozen plan")
-            captures = self.object(approved["captures"])
+            self.object(approved["captures"])
             runs = self.validator.array(approved["runs"], f"{path}/approval/runs")
             for index, run in enumerate(runs):
                 self.validator.text(run, f"{path}/approval/runs/{index}")
@@ -104,8 +109,8 @@ class ReleaseScope:
                 row, where = rows[key]
                 expect(row.get("observation") in evidence_by_requirement.get(requirement, []), f"{where}/observation",
                        "link this condition's observation from the formal check evidence")
-                self.condition(key, requirement, condition, row, where, target, plan_file, frozen["sha256"], captures, runs,
-                               approved["submitted_by"])
+                self.condition(key, requirement, condition, row, where, approved,
+                               evidence_by_requirement.get(requirement, []))
             for requirement, declaration in declared.items():
                 if declaration == "all_reachable":
                     states = [item["state"] for req, item in required.values() if req == requirement]
@@ -173,8 +178,9 @@ class ReleaseScope:
             expect(False, f"{path}/sources/{name}", "approved source has no reviewed source units")
         return required, declared
 
-    def condition(self, key, requirement, approved, row, where, target, plan_file, plan_sha256, captures, runs, submitted_by):
+    def condition(self, key, requirement, approved, row, where, approval, review_evidence):
         expect = self.validator.expect
+        target, frozen, captures, runs = (approval[field] for field in ("scope", "frozen_plan", "captures", "runs"))
         method = self.validator.choices(approved, "method", where, ("exact_json", "reviewed_evidence"))
         context = {"id": key, "requirement": requirement, "state": approved["state"], "method": method}
         if "observation" in approved:
@@ -184,12 +190,19 @@ class ReleaseScope:
         else:
             context["criterion"] = self.validator.text(approved.get("criterion"), f"{where}/criterion")
         try:
-            plan = self.object(self.value(row["plan"], {plan_file: plan_sha256}, pointer_required=True))
+            plan = self.object(self.value(row["plan"], {frozen["file"]: frozen["sha256"]}, pointer_required=True))
             expect(all(name in plan and same_json(plan[name], expected) for name, expected in context.items()),
                    f"{where}/plan", "frozen plan does not contain this complete condition and approved assertion")
+            try:
+                reuse = validate_reuse(self, approval, approved, key, requirement, review_evidence)
+            except (OSError, RuntimeError, IndexError, KeyError, TypeError, ValueError, AttributeError) as error:
+                expect(False, f"{where}/run_binding/reuse", f"{key}: {error}")
+                return
+            if reuse is not None:
+                self.reuse[key] = reuse
             observation = self.object(self.value(row["observation"], captures, pointer_required=True))
             binding = {"id": key, "requirement": requirement, "state": approved["state"], "method": method,
-                       "candidate": target["candidate"], "environment": target["environment"]}
+                       "candidate": self.evidence_candidate(key, target), "environment": target["environment"]}
             bound = all(name in observation and same_json(observation[name], expected) for name, expected in binding.items())
             bound = bound and observation.get("run_id") in runs
             expect(bound, f"{where}/observation",
@@ -203,7 +216,7 @@ class ReleaseScope:
                 expect(observation.get("criterion") == context["criterion"] and observation.get("decision") == "pass",
                        f"{where}/observation", "independent evidence review must pass the approved criterion")
                 reviewer = self.validator.text(observation.get("reviewer"), f"{where}/observation/reviewer")
-                expect(reviewer != submitted_by, f"{where}/observation/reviewer", "evidence reviewer must be separate from the submitter")
+                expect(reviewer != approval["submitted_by"], f"{where}/observation/reviewer", "evidence reviewer must be separate from the submitter")
                 self.validator.text(observation.get("reason"), f"{where}/observation/reason")
                 raw = self.validator.array(observation.get("evidence"), f"{where}/observation/evidence")
                 expect(bool(raw), f"{where}/observation/evidence", "identify the independently verified original evidence")

@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 
 from validate_assessment import parse_json, pointer_value, same_json
+from validate_evidence_reuse import check_contract_reuse
 
 
 class QualityContract:
@@ -56,18 +57,19 @@ class QualityContract:
             for key, rule in conditions.items():
                 requirement, condition = all_approved[key]
                 self.check(key, rule, requirement, condition, rows[key], evidence_refs, approved,
-                           review_evidence.get(requirement, []))
+                           review_evidence.get(requirement, []), contract["deployment"])
             return self.scope.object(contract["deployment"])
         except (OSError, RuntimeError, KeyError, TypeError, ValueError, AttributeError) as error:
             self.expect(False, label, str(error))
             return None
 
-    def check(self, key, rule, requirement, condition, row, evidence_refs, approved, review_evidence):
+    def check(self, key, rule, requirement, condition, row, evidence_refs, approved, review_evidence, deployment):
         label = f"/release_quality/conditions/{key}"
         try:
             rule = self.scope.object(rule)
             if rule["requirement"] != requirement or not same_json(rule["state"], condition["state"]):
                 raise ValueError("condition requirement and full state must match the independent contract")
+            check_contract_reuse(self.scope, key, rule, deployment, approved["scope"])
             method = rule["method"]
             source = None
             if method == "artifact_sha256":
@@ -102,7 +104,8 @@ class QualityContract:
             observation = row["observation"]
             receipt = self.scope.object(self.scope.value(observation, approved["captures"], pointer_required=True))
             binding = {"id": key, "requirement": requirement, "state": condition["state"], "run_id": receipt["run_id"],
-                       "candidate": approved["scope"]["candidate"], "environment": approved["scope"]["environment"]}
+                       "candidate": self.scope.evidence_candidate(key, approved["scope"]),
+                       "environment": approved["scope"]["environment"]}
             if any(name not in capture or not same_json(capture[name], value) for name, value in binding.items()):
                 raise ValueError("raw quality evidence must match the condition, candidate, environment and same approved run")
             if source is not None:
