@@ -11,15 +11,7 @@ import sys
 from validate_assessment import parse_json, pointer_value, review_path
 
 
-def validate_location(root, location):
-    fields = {"file", "parent_pointer", "child_key", "action"}
-    if not isinstance(location, dict):
-        raise ValueError("location: expected one object")
-    if set(location) != fields:
-        raise ValueError(f"location: missing {sorted(fields - location.keys())}, "
-                         f"unexpected {sorted(location.keys() - fields)}")
-
-    name = location["file"]
+def draft_json(root, name, *, parse_float=None):
     if (not isinstance(name, str) or not name.endswith(".json") or name != name.strip()
             or re.search(r"[\\#*\x00-\x1f\x7f]", name)
             or any(part in ("", ".", "..") for part in name.split("/"))):
@@ -35,21 +27,41 @@ def validate_location(root, location):
         if not path.is_file():
             raise ValueError("expected a regular JSON file")
         raw = path.read_bytes()
-        document = parse_json(raw.decode("utf-8"))
+        document = parse_json(raw.decode("utf-8"), parse_float=parse_float)
     except (OSError, RuntimeError, ValueError) as error:
         raise ValueError(f"/file {name}: {error}") from error
 
-    pointer = location["parent_pointer"]
+    return document, sha256(raw).hexdigest()
+
+
+def parent_object(document, pointer, name):
     try:
         parent = document if pointer == "" else pointer_value(document, pointer)
         if not isinstance(parent, dict):
             raise ValueError("parent must be an existing JSON object")
     except ValueError as error:
         raise ValueError(f"/parent_pointer in {name}: {error}") from error
-    key = location["child_key"]
+    return parent
+
+
+def validate_child_key(key):
     if (not isinstance(key, str) or not key or key != key.strip()
             or re.search(r"[/#*\x00-\x1f\x7f]", key)):
         raise ValueError("/child_key: expected one literal object key")
+
+
+def validate_location(root, location):
+    fields = {"file", "parent_pointer", "child_key", "action"}
+    if not isinstance(location, dict):
+        raise ValueError("location: expected one object")
+    if set(location) != fields:
+        raise ValueError(f"location: missing {sorted(fields - location.keys())}, "
+                         f"unexpected {sorted(location.keys() - fields)}")
+    name = location["file"]
+    document, digest = draft_json(root, name)
+    parent = parent_object(document, location["parent_pointer"], name)
+    key = location["child_key"]
+    validate_child_key(key)
     action = location["action"]
     if action not in ("add", "replace"):
         raise ValueError("/action: expected add or replace")
@@ -57,7 +69,7 @@ def validate_location(root, location):
         raise ValueError(f"/child_key {key!r}: already exists for add")
     if action == "replace" and key not in parent:
         raise ValueError(f"/child_key {key!r}: must exist for replace")
-    return {"status": "verified", "location": location, "file_sha256": sha256(raw).hexdigest()}
+    return {"status": "verified", "location": location, "file_sha256": digest}
 
 
 def main():

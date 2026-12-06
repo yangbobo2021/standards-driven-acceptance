@@ -45,15 +45,48 @@
 - `child_key` 是该对象内一个字面字段名。仅含单个键，允许键名中的 `~`。禁止斜杠、井号、通配符 `*`、控制字符及首尾空白。
 - `action` 为 `add` 或 `replace`。新增要求子键不存在，替换要求子键已存在。动作内容和验收判据随反馈给出。
 
-将 `location` 对象单独保存为 JSON，实际修改前对当前草案运行只读预检。
+将 `location` 对象单独保存为 JSON，可对当前草案单独检查定位格式。
 
 ```sh
 python3 scripts/validate_prefreeze_repair.py /path/to/draft-root review/location.json
 ```
 
-预检解析目标文件和字段，输出校验后的定位和原文件 SHA-256。应用草案改动前核对读取的原文件仍与该摘要一致。预检不通过、定位有歧义或所需信息缺失时，反馈缺少的准确定位条件，草案维持阻断。不得从句子提取、拆分子路径或猜测。这一格式适用于单个 JSON 对象成员。其他材料仍需写明具体文件、唯一位置和动作，交由有权限的人员核实并使用相应工具。
+格式预检解析目标文件和字段，输出校验后的定位和原文件 SHA-256。自动改动草案前须通过下文正式校验的整改模式。读取的原文件仍须与该次校验摘要一致。校验不通过、定位有歧义或所需信息缺失时，反馈缺少的准确定位条件，草案维持阻断。不得从句子提取、拆分子路径或猜测。这一格式适用于单个 JSON 对象成员。其他材料仍需写明具体文件、唯一位置和动作，交由有权限的人员核实并使用相应工具。
 
-修订后复核原缺口和受影响检查，保留未受影响的有效设计和证据。需要正式取证时，按[执行门槛](execution-gate.md)先独立批准，再冻结，随后执行。位置预检只确认草案编辑位置和动作可以解析，义务适用性和覆盖充分性仍需独立审查。
+修订后复核原缺口和受影响检查，保留未受影响的有效设计和证据。需要正式取证时，按[执行门槛](execution-gate.md)先独立批准，再冻结，随后执行。
+
+### 正式冻结前校验
+
+独立审查并批准项目义务、检查定义以及检查在草案文件中的登记位置。根据所选标准和项目原件建立批准文件，交给校验器时从独立渠道取得文件及其 SHA-256。批准文件存放在草案根目录外。批准检查尚未写进草案时，可据此校验补项指令。义务适用性、方法资格和检查本身能否充分证明承诺仍由审查者独立核对。
+
+```json
+{
+  "schema_version": 1,
+  "kind": "prefreeze_plan",
+  "project": "project-id",
+  "obligations": {
+    "REQ-7": {
+      "CHECK-A": {"file": "plan.json", "parent_pointer": "/checks", "definition": {"method": "replay", "expected": 0}},
+      "CHECK-B": {"file": "boundary.json", "parent_pointer": "/checks", "definition": {"method": "observe", "expected": true}}
+    }
+  }
+}
+```
+
+每个义务 ID 对应由该批准要求的全部检查。每个检查 ID 是所列父对象的直接成员键，`definition` 是该成员完整的 JSON 对象。各检查可登记在不同文件或父对象。审查记录以 `id` 标记项目，每项义务以 `coverage[]` 的 `basis`、`status` 和 `check_ids` 记录。可冻结的记录使用 `decision: "ready_to_submit_freeze"`，各项为 `covered`，且 `findings` 为空。
+
+```sh
+# 自动补项前，核对所选 finding 的 basis、location 和可选的接手记录
+python3 scripts/validate_prefreeze.py /path/to/draft-root review/answer.json \
+  --approval /independent/plan-approval.json --approval-sha256 "$approved_digest" \
+  --repair-index 0 --handoff handoff/answer.json
+
+# 草案修订并复核后，冻结前逐项校验
+python3 scripts/validate_prefreeze.py /path/to/draft-root review/answer.json \
+  --approval /independent/plan-approval.json --approval-sha256 "$approved_digest"
+```
+
+整改模式核对检查 ID、文件和父路径是否与批准登记一致，输出 `ready_for_draft_edit` 时才可按该版文件起草修改。若提供接手记录，须保持项目、义务和位置一致。冻结模式逐条核对覆盖表、实际登记及完整批准定义。已存在且定义有效的检查漏登记时，只补覆盖表对应 ID，保留适用的既有原件。任一必验项缺失、错绑或定义变化都阻断。成功输出 `ready_for_freeze` 与核对过的计划、审查记录和批准摘要。冻结时使用同一批字节，任何一份改动后重新校验。校验器为只读，实际冻结和执行授权依据[执行门槛](execution-gate.md)另行记录。
 
 ## 逐项复核
 
