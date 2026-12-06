@@ -10,6 +10,7 @@
 |---|---|
 | `nearest_rank_p95_http` | 合同含整数 `sample_count`、`max_p95_ms` 和 `http_status`。原始抓取含 `samples[]`，每项有整数 `elapsed_ns`、`status`。校验器核对采样数、逐次 HTTP 状态并从时长计算最近秩 p95。冻结的直接断言须包含 `within_budget: true`、`all_http_succeeded: true` 和不宽于合同的 `max_p95_ms`。更严格的批准阈值也须满足。 |
 | `json_fields_equal` | 合同的 `fields` 指定应检查的完整 JSON 值。冻结的直接断言 `expected` 须保留每项要求，原始抓取的 `values` 从实际结果读取。脚本逐项比较，包括批准时另外增加的断言。业务持久化、金额和重复记录等可直接核验的观察应使用实际读取结果。 |
+| `model_traces` | 从[独立批准的测试模型](model-coverage.md)重新派生覆盖项，按原始输入、会话、顺序及输出核对。计划和合同都须绑定同一模型。 |
 | `reviewed_evidence` | 适用于需要解释的证据。合同含 `criterion`，与原批准标准一致。继续按正式审查约定核对独立复核结论及其原件。可以机械复算的条件采用对应复算方法。 |
 
 对可复算条件，独立审批另加 `quality_evidence`，按条件 ID 指向 `captures` 内的原始抓取文件和精确 JSON 指针。原始对象还含 `id`、`requirement`、`state`、`run_id`、`candidate`、`environment`。必须与正式观察的同一次已批准运行对应。复算从独立批准所绑定的原始数据开始，测试通过标志和投影后的观测仅供审核定位。要求或状态不一致、原始证据缺失或错绑、合同判据没有进入计划、原始数据不达标均阻断。可信原件证明实际质量违约时按正式审查记录保留失败依据。

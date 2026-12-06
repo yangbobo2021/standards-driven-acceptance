@@ -38,6 +38,10 @@ class QualityContract:
             extra = sorted(conditions.keys() - all_approved.keys())
             if missing or extra:
                 raise ValueError(f"contract must cover the approved condition set; missing={missing!r}, unapproved={extra!r}")
+            approved_models = self.scope.object(approved.get("coverage_models", {}))
+            contracted_models = {key for key, rule in conditions.items() if rule.get("method") == "model_traces"}
+            if approved_models.keys() != contracted_models:
+                raise ValueError("approved model coverage conditions must use model_traces in the independent contract")
             observations = {row["id"]: row["observation"] for row in record["release_scope"]["conditions"]}
             from validate_assurance_level import AssuranceLevel
 
@@ -64,7 +68,7 @@ class QualityContract:
                 if condition["method"] != method or rule["criterion"] != condition["criterion"] or key in evidence_refs:
                     raise ValueError("qualitative evidence review must use the independent criterion and approved original evidence")
                 return
-            if method not in ("nearest_rank_p95_http", "json_fields_equal"):
+            if method not in ("nearest_rank_p95_http", "json_fields_equal", "model_traces"):
                 raise ValueError(f"unsupported quality recomputation method {method!r}")
             if condition["method"] != "exact_json":
                 raise ValueError("a recomputable quality criterion requires a direct assertion")
@@ -79,10 +83,35 @@ class QualityContract:
                 raise ValueError("raw quality evidence must match the condition, candidate, environment and same approved run")
             if method == "nearest_rank_p95_http":
                 self.latency(rule, condition["expected"], capture, label)
+            elif method == "model_traces":
+                self.model_traces(rule, condition["expected"], capture, approved, key, label)
             else:
                 self.fields(rule, condition["expected"], capture, label)
-        except (OSError, RuntimeError, KeyError, TypeError, ValueError, AttributeError) as error:
+        except (OSError, RuntimeError, IndexError, KeyError, TypeError, ValueError, AttributeError) as error:
             self.expect(False, label, str(error))
+
+    def model_traces(self, rule, expected, capture, approved, key, label):
+        from validate_model_coverage import check_traces, derive
+
+        if not same_json(expected, {"coverage_complete": True, "assertions_pass": True}):
+            raise ValueError("the frozen assertion must require complete model coverage and passing outputs")
+        model = self.scope.object(rule["model"])
+        if not same_json(model, approved["coverage_models"][key]):
+            raise ValueError("independent quality contract must bind the approved model file and digest")
+        sources = approved["sources"]
+        name = model["file"]
+        if sources.get(name) != model["sha256"]:
+            raise ValueError("model must be a pinned approved source")
+        parsed = self.scope.object(self.scope.value(name, sources))
+        for spec in self.scope.object(parsed["rules"]).values():
+            reference = spec["basis"]
+            source = reference.partition("#")[0]
+            self.scope.checked_file(source, sources[source])
+            self.scope.validator.reference(reference, f"{label}/model/basis")
+        missing, invalid, failed = check_traces(parsed, derive(parsed), capture)
+        for field, keys in (("missing", missing), ("invalid", invalid), ("failed", failed)):
+            if keys:
+                self.expect(False, f"{label}/coverage/{field}", f"{len(keys)} derived items: {keys[:8]!r}")
 
     def latency(self, rule, expected, capture, label):
         count, ceiling, status = rule["sample_count"], rule["max_p95_ms"], rule["http_status"]
