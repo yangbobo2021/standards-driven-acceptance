@@ -25,10 +25,16 @@ def validate_location(root, location):
             or any(part in ("", ".", "..") for part in name.split("/"))):
         raise ValueError("/file: expected one exact relative JSON path")
     try:
-        path = root / name
-        if path.resolve() != path:
-            raise ValueError("file must use its actual path inside the draft root")
-        raw = review_path(root, name).read_bytes()
+        path = root
+        for component in name.split("/"):
+            if not any(entry.name == component for entry in path.iterdir()):
+                raise ValueError(f"no exact directory entry for {component!r}")
+            path = path / component
+            if path.is_symlink():
+                raise ValueError(f"symbolic link alias at {component!r}")
+        if not path.is_file():
+            raise ValueError("expected a regular JSON file")
+        raw = path.read_bytes()
         document = parse_json(raw.decode("utf-8"))
     except (OSError, RuntimeError, ValueError) as error:
         raise ValueError(f"/file {name}: {error}") from error
