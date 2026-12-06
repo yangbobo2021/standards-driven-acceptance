@@ -2,6 +2,7 @@
 import re
 
 from validate_assessment import same_json
+from validate_bundle_reuse import RECEIPT_TEMPLATE_INVENTORY, check_bundle_contract, validate_bundle_reuse
 
 
 DOWNLOAD_PREFIX = "static_html_download_prefix_v1"
@@ -35,11 +36,11 @@ def validate_reuse(scope, approval, condition, key, requirement, review_evidence
         return
     request = scope.object(binding["reuse"])
     method, source, reference = (request.get(field) for field in ("method", "source_candidate", "impact"))
-    if method != DOWNLOAD_PREFIX:
+    if method not in (DOWNLOAD_PREFIX, RECEIPT_TEMPLATE_INVENTORY):
         raise ValueError("use a supported cross-candidate impact verification method or retest this condition")
     if (condition["method"] != "exact_json" or not same_json(condition.get("observation"), KEYBOARD_OBSERVATION)
             or set(scope.object(condition["expected"])) != KEYBOARD_POINTERS):
-        raise ValueError("the static download-prefix check can only support direct keyboard page and focus observations")
+        raise ValueError("this reuse method requires direct keyboard page and focus observations")
     target = approval["scope"]
     if not isinstance(source, str) or not re.fullmatch(r"[0-9a-f]{64}", source) or source == target["candidate"]:
         raise ValueError("identify the different source candidate by its original SHA-256")
@@ -53,6 +54,8 @@ def validate_reuse(scope, approval, condition, key, requirement, review_evidence
                 "reviewer": approval["independent_reviewer"]}
     if any(field not in impact or not same_json(impact[field], value) for field, value in expected.items()):
         raise ValueError("impact evidence must match the independent reviewer, condition, original run, both candidates and environment")
+    if method == RECEIPT_TEMPLATE_INVENTORY:
+        return {**request, **validate_bundle_reuse(scope, captures, impact, source, target["candidate"])}
     old_path, new_path = impact.get("previous_artifact"), impact.get("current_artifact")
     if captures.get(old_path) != source or captures.get(new_path) != target["candidate"]:
         raise ValueError("independently pin both impact artifacts to their actual candidate SHA-256, or retest this condition")
@@ -72,6 +75,9 @@ def check_contract_reuse(scope, key, rule, deployment, target):
         raise ValueError("the independent quality contract must allow this condition's cross-candidate reuse method")
     if rule["method"] != "raw_json_equal" or rule.get("source") != KEYBOARD_OBSERVATION["source"]:
         raise ValueError("cross-candidate reuse must preserve the independent keyboard observation method")
+    if reuse["method"] == RECEIPT_TEMPLATE_INVENTORY:
+        check_bundle_contract(reuse, policy, deployment)
+        return
     artifact = policy["artifact"]
     if (not isinstance(artifact, str) or not artifact.lower().endswith(".html")
             or deployment["artifacts"] != {artifact: target["candidate"]} or deployment["configurations"] != {}):

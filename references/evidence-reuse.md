@@ -43,10 +43,20 @@
 
 ## 正式放行的跨候选复用
 
-逐条件决策。核对适用标准和项目是否要求在当前候选重新执行。若允许复用，先由独立审查者核实原条件、环境、依赖、判据及场景的等价性。在独立质量合同 `conditions[条件 ID].cross_candidate_reuse` 写入获准方法和部署制品相对路径 `artifact`。发布批准在同一条件的 `run_binding.reuse` 写入 `method`、原候选 `source_candidate` 及影响证据的精确 JSON 指针 `impact`。正式审查的 `checks[].evidence` 也引用此指针。独立批准的 `captures` 固定影响记录和新旧制品原件的摘要。
+逐条件决策。核对适用标准和项目是否要求在当前候选重新执行。若允许复用，先由独立审查者核实原条件、环境、依赖、判据及场景的等价性。在独立质量合同 `conditions[条件 ID].cross_candidate_reuse` 写入获准方法及对应字段。发布批准在同一条件的 `run_binding.reuse` 写入 `method`、原候选 `source_candidate` 及影响证据的精确 JSON 指针 `impact`。正式审查的 `checks[].evidence` 也引用此指针。独立批准的 `captures` 固定影响记录和新旧制品原件的摘要。
 
-影响证据对象含条件 `id`、`requirement`、完整 `state`、验证 `method`、原 `run_id`、原始观察指针 `original`、`source_candidate`、`target_candidate`、`environment`、独立 `reviewer`，以及相对于送审根的 `previous_artifact` 和 `current_artifact`。复核人须对应独立批准中的审查身份。原次观察、候选、批准、冻结和执行收据均保留；质量校验仍从同一个旧原件复算。新候选仍按质量合同核对实际部署字节。
+影响证据对象含条件 `id`、`requirement`、完整 `state`、验证 `method`、原 `run_id`、原始观察指针 `original`、`source_candidate`、`target_candidate`、`environment`、独立 `reviewer`。按方法附上新旧制品原件位置。复核人须对应独立批准中的审查身份。原次观察、候选、批准、冻结和执行收据均保留，质量校验仍从同一个旧原件复算。新候选仍按质量合同核对实际部署字节。
 
-目前内置方法 `static_html_download_prefix_v1` 仅适用于单一自包含 HTML 的键盘页面次序及焦点轨迹。独立复核者应核实页面和下载在固定环境内运行、没有可能把正文前缀变化回传到导航或焦点的逻辑、外部依赖及配置保持适用。脚本确认 `raw_json_equal` 的 `browser_keyboard_trace` 条件恰好观察 `/pages` 和 `/focus_before`，部署仅有一个 HTML 且无其他配置文件。它比较实际新旧制品的完整字节，只允许同一个受支持的 `downloadReceipt(id)` 辅助函数在 `encodeURIComponent` 内增加、移除或更换最多 40 字符的简单 ASCII 文本前缀，原编号表达式、文件名、激活代码和其他字节都必须相同。回执内容仍须基于新候选直接取证。
+内置方法 `static_html_download_prefix_v1` 适用于单一自包含 HTML 的键盘页面次序及焦点轨迹。该方法的影响记录含相对于送审根的 `previous_artifact` 和 `current_artifact`，独立质量合同含部署制品相对路径 `artifact`。独立复核者应核实页面和下载在固定环境内运行、没有可能把正文前缀变化回传到导航或焦点的逻辑、外部依赖及配置保持适用。脚本确认 `raw_json_equal` 的 `browser_keyboard_trace` 条件恰好观察 `/pages` 和 `/focus_before`，部署仅有一个 HTML 且无其他配置文件。它比较实际新旧制品的完整字节，只允许同一个受支持的 `downloadReceipt(id)` 辅助函数在 `encodeURIComponent` 内增加、移除或更换最多 40 字符的简单 ASCII 文本前缀，原编号表达式、文件名、激活代码和其他字节都必须相同。回执内容仍须基于新候选直接取证。
 
 缺少独立授权、原件、适用验证方法，或字节差异超出批准范围时，保留其他条件的充分证据。找回当前条件的获准原件或补齐可验证的影响依据，必要时仅对该条件及触发步骤重新批准、冻结并执行。
+
+### 多文件回执候选
+
+方法 `booking_template_inventory_v1` 支持多文件页面及同样的直接键盘页面次序和焦点断言。它仅允许已确认只用于下载正文的 `receipt.json` 变化。独立复核者核实入口、共享及间接加载的脚本和样式、目标环境和运行依赖，并确定模板的数据流止于下载正文。动态或外部依赖无法核对完整时，对受影响范围重新取证。
+
+- **候选与原件。** 新旧候选各有完整 UTF-8 JSON 清单，含整数 `version: 1` 和 `files`（部署相对路径到文件 SHA-256）。清单字节的 SHA-256 是候选身份。影响记录的 `previous_manifest`、`current_manifest` 分别引用两份清单。每份清单同目录的 `site/` 保存实际文件目录。发布批准在 `captures` 固定清单与每个文件的摘要。
+- **按义务批准。** 影响记录的 `dependency_file` 指向独立批准的依赖清单。依赖清单含 `version: 1`、`data_only_file: "receipt.json"` 和 `keyboard_files`。`keyboard_files` 枚举除该数据文件外的全部文件，包含被间接加载的共享文件。发布批准固定其摘要，质量合同的 `cross_candidate_reuse` 含 `method`、`dependency_sha256` 与 `receipt_template: "receipt.json"`。只记录当前条件有效的范围。
+- **机械核对。** 脚本检查两个归档制品树的完整文件集合、摘要、两份候选清单及依赖清单的一致性。键盘依赖的文件字节均须相同，回执模板只能是包含 `prefix` 的 JSON 对象，值为最多 40 字符的简单 ASCII 文本。独立质量合同的部署文件集合与新候选清单完全匹配，配置及可执行文件标记为空。最终放行核对实际启动目录的文件集合和字节。
+
+缺整份依赖清单或漏项时，优先找回可独立核验的获准原件。共享脚本或样式变化、证据受影响范围无法界定时，对该键盘条件按当前候选批准、冻结并复验。回执仍从当前候选取证，已满足的回执条件可以保留。
