@@ -3,6 +3,7 @@
 from decimal import Decimal, InvalidOperation
 from hashlib import sha256
 import re
+from tempfile import SpooledTemporaryFile
 import xml.etree.ElementTree as ET
 from zipfile import BadZipFile, ZipFile
 
@@ -82,10 +83,12 @@ def file_error(code, file, reason, action):
     return EvidenceError(code, file, "", reason, action)
 
 
-def stream_sha256(stream):
+def stream_sha256(stream, snapshot=None):
     digest = sha256()
     for chunk in iter(lambda: stream.read(1024 * 1024), b""):
         digest.update(chunk)
+        if snapshot is not None:
+            snapshot.write(chunk)
     return digest.hexdigest()
 
 
@@ -133,7 +136,7 @@ class Evidence:
         self.checked = {}
         self.documents = {}
 
-    def open(self, name):
+    def open(self, name, *, parse=False):
         try:
             path = draft_file(self.root, name)
             stream = path.open("rb")
@@ -141,24 +144,32 @@ class Evidence:
             raise file_error("missing_raw_evidence", name, str(error), "recover_original_or_retest") from error
         except (OSError, RuntimeError, ValueError) as error:
             raise file_error("invalid_raw_evidence", name, str(error), "locate_readable_original") from error
+        snapshot = None
         try:
             if name not in self.pins:
                 raise file_error("unpinned_raw_evidence", name, "independent original digest is missing",
                                  "obtain_independent_original_digest")
-            actual = stream_sha256(stream)
+            if parse:
+                snapshot = SpooledTemporaryFile(max_size=8 * 1024 * 1024)
+            actual = stream_sha256(stream, snapshot)
             if actual != self.pins[name]:
                 raise file_error("raw_digest_mismatch", name, "bytes differ from the independently identified original",
                                  "recover_approved_bytes_or_reapprove_capture")
             self.checked[name] = actual
-            stream.seek(0)
-            return stream
+            if snapshot is None:
+                return stream
+            stream.close()
+            snapshot.seek(0)
+            return snapshot
         except BaseException:
             stream.close()
+            if snapshot is not None:
+                snapshot.close()
             raise
 
     def json_original(self, name):
         if name not in self.documents:
-            with self.open(name) as stream:
+            with self.open(name, parse=True) as stream:
                 self.documents[name] = parse_json(stream.read().decode("utf-8"), parse_float=Decimal)
         return self.documents[name]
 
@@ -182,7 +193,7 @@ class Evidence:
                                     "correct_only_this_requirement_and_retest")
 
     def epub_check(self, name, rule):
-        with self.open(name) as stream, ZipFile(stream) as book:
+        with self.open(name, parse=True) as stream, ZipFile(stream) as book:
             path, package, metadata = opf(book)
             actual = metadata_values(metadata, rule["property"])
             pointer = f"{path}#metadata/{rule['property']}"
@@ -192,7 +203,7 @@ class Evidence:
             if "reuse_ignoring_property" not in rule:
                 return
             prop = rule["reuse_ignoring_property"]
-            with self.open(self.candidate["file"]) as current, ZipFile(current) as newer:
+            with self.open(self.candidate["file"], parse=True) as current, ZipFile(current) as newer:
                 newer_path, newer_package, newer_meta = opf(newer)
                 for meta in (metadata, newer_meta):
                     for node in meta.findall(f"{OPF}meta"):
