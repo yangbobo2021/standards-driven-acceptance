@@ -5,6 +5,7 @@ import argparse
 from hashlib import sha256
 import json
 from pathlib import Path
+import re
 import sys
 import time
 
@@ -19,7 +20,22 @@ def scope_fields(value):
     return value
 
 
-def authorize(root, instruction_bytes, approval_path, approval_digest, kind, scope=None):
+def candidate_identity(path, declared):
+    if not re.fullmatch(r"[0-9a-f]{64}", declared):
+        return {"status": "invalid_format", "declared_sha256": declared}
+    checksum = sha256()
+    try:
+        with path.open("rb") as raw:
+            for chunk in iter(lambda: raw.read(1024 * 1024), b""):
+                checksum.update(chunk)
+    except OSError as error:
+        return {"status": "unreadable", "declared_sha256": declared, "reason": error.strerror or str(error)}
+    actual = checksum.hexdigest()
+    return {"status": "verified" if actual == declared else "digest_mismatch",
+            "declared_sha256": declared, "actual_sha256": actual}
+
+
+def authorize(root, instruction_bytes, approval_path, approval_digest, kind, scope=None, *, checked_at_ns=None):
     """Verify the exact instruction bytes the caller will consume."""
     if approval_path is None or approval_digest is None:
         raise ValueError("execution needs --execution-approval and --execution-approval-sha256 from the independent channel")
@@ -56,15 +72,15 @@ def authorize(root, instruction_bytes, approval_path, approval_digest, kind, sco
     frozen_record = parse_json(frozen_bytes.decode("utf-8"))
     if not same_json(frozen_record["scope"], approved_scope) or not same_json(frozen_record["frozen_at_ns"], frozen_at):
         raise ValueError("frozen plan scope or timestamp differs from the independent execution approval")
-    now = time.time_ns()
-    if not starts <= now < ends:
+    now = time.time_ns() if checked_at_ns is None else checked_at_ns
+    if type(now) is not int or not starts <= now < ends:
         raise ValueError("the approved execution window is closed")
     return {"kind": kind, "instruction_sha256": instruction_digest, "approval_sha256": approval_digest,
             "frozen_plan_sha256": freeze["sha256"], "scope": approved_scope, "approved_at_ns": approved_at,
             "frozen_at_ns": frozen_at, "checked_at_ns": now, "expires_at_ns": ends}
 
 
-def authorize_retest(root, raw, approval_path, approval_digest, candidate, environment):
+def authorize_retest(root, raw, approval_path, approval_digest, candidate, environment, *, checked_at_ns=None):
     request = parse_json(raw.decode("utf-8"))
     actual_scope = scope_fields({"candidate": candidate, "environment": environment})
     if not isinstance(request, dict) or type(request.get("schema_version")) is not int or request["schema_version"] != 1:
@@ -81,7 +97,8 @@ def authorize_retest(root, raw, approval_path, approval_digest, candidate, envir
             or not (root / destination).resolve().is_relative_to(root)):
         raise ValueError("formal retest needs an evidence destination within the submission root")
     json.dumps(request, allow_nan=False)
-    return request, authorize(root, raw, approval_path, approval_digest, "formal_retest", actual_scope)
+    return request, authorize(root, raw, approval_path, approval_digest, "formal_retest", actual_scope,
+                              checked_at_ns=checked_at_ns)
 
 
 def main():
@@ -92,9 +109,14 @@ def main():
     cli.add_argument("--execution-approval-sha256", required=True)
     cli.add_argument("--candidate", required=True, help="actual candidate from the runner")
     cli.add_argument("--environment", required=True, help="actual environment from the runner")
+    cli.add_argument("--candidate-file", type=Path, help="stream and check the actual candidate file for SHA-256 candidates")
     args = cli.parse_args()
     root = args.root.resolve()
     try:
+        if args.candidate_file is not None:
+            identity = candidate_identity(args.candidate_file, args.candidate)
+            if identity["status"] != "verified":
+                raise ValueError(f"candidate SHA-256 {identity['status']}")
         raw = review_path(root, args.instruction).read_bytes()
         action, receipt = authorize_retest(root, raw, args.execution_approval, args.execution_approval_sha256,
                                           args.candidate, args.environment)

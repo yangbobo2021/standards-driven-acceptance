@@ -32,3 +32,17 @@ python3 scripts/validate_execution_gate.py /path/to/submission retest.json \
 原整改指令格式沿用 [JSON 整改执行器](assessment-record.md#整改指令的定位)。执行器对批准的同一指令字节进行解析并生成新副本。正式复验指令含整数 `schema_version: 1`、`kind: formal_retest`、`scope` 及 `action`。动作含项目工具名 `tool`、JSON 对象 `parameters`、根内原件路径 `destination` 及 JSON 对象 `assertion`。每次批准锁定一份精确指令。
 
 项目执行器仅在门槛成功且目标实际可用时消费返回的 `request`，用项目已配置的工具执行。保留同次运行和实际开始时点，并关联返回的 `execution_gate` 摘要及批准、冻结、核对和窗口截止时点。用实际启动时点复核执行窗口。门槛工具本身负责授权对账。项目执行器负责实际制品、目标环境、允许工具、有效窗口及原件生成。
+
+候选以单个文件的 SHA-256 标识时，执行入口同时传 `--candidate-file /actual/candidate`，对实际字节复算。其它候选标识由项目执行器实测并绑定。
+
+## 送审与历史复核
+
+正式复验的原件索引应可打开批准、冻结、指令和运行记录。根外批准位置由独立渠道提供，校验使用该渠道提供的批准摘要。提交包中的引用或便于阅读的投影保留来源，不能代替它。冻结原件仍在送审根内原位置，保留原始字节。若原件无法访问、摘要或绑定不一致，或只有收据摘要，相关执行资格判为证据不足。
+
+```sh
+python3 scripts/verify_review_evidence.py execution /path/to/submission retest.json evidence/run.json \
+  --execution-approval /trusted/retest.json --execution-approval-sha256 "$approval_digest" \
+  --candidate "$actual_candidate" --environment "$actual_environment"
+```
+
+运行 JSON 保留 `candidate`、`environment`、实际 `action`、`started_at_ns` 和执行入口返回的 `execution_gate`。项目现有等价记录可逐项映射，同时索引原件和投影。只读脚本按原运行记录中已发生的核对和启动时点检查，输出原件路径及摘要。过期窗口仍可核对历史运行；发起新运行继续经过实时入口。审查同时核对审批人的实际权限、冻结范围是否覆盖当前义务与断言，以及取证是否发生于同次实际候选和目标环境。
