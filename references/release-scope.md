@@ -10,7 +10,7 @@
 
 ## 机器对账约定
 
-独立批准文件为 UTF-8 JSON，`schema_version` 为整数 `1`。文件路径均相对于提交根目录。SHA-256 为文件字节的 64 位小写十六进制摘要。
+独立批准文件为 UTF-8 JSON，正式放行用整数 `schema_version: 2`。文件路径相对于提交根目录，执行批准文件路径按下节约定。SHA-256 为文件字节的 64 位小写十六进制摘要。旧版 `schema_version: 1` 可查阅、核对结构或批准范围，正式放行前须从独立渠道补齐本版的逐条件绑定。
 
 | 批准字段 | 内容 |
 |---|---|
@@ -27,6 +27,21 @@
 冻结计划保留每个条件的 JSON 对象，含 `id`、`requirement`、`state`、`method` 和批准判据。正式审查在 `release_scope.conditions[]` 每行记录 `id`、`plan` 和 `observation`，后两项为文件和精确 JSON 指针。每个 `observation` 也列入对应义务的 `checks[].evidence`。
 
 观察对象含 `id`、`requirement`、`state`、`method`、`candidate`、`environment`、`run_id`。直接取证用 `exact_json`，另记实际 `observed`，脚本与批准的 `expected` 比较。形式化证明、人工验收、代码审查或有依据的复用用 `reviewed_evidence`，另记 `criterion`、`decision`、`reviewer`、`reason`、`evidence[]`，其中 `evidence[]` 引用受控的实际证明或原件。该方法核对范围、结论和原件绑定，证明本身的充分性仍由独立审查者按批准判据确认。
+
+## 每个放行条件的运行绑定
+
+独立发布审批在每个必验条件的 `conditions[条件 ID].run_binding` 明确批准该条件所用的运行和原件。一个义务有多个条件时逐个填写。同一运行可支持多个条件，但每个条件单独核对其实际获准范围。
+
+| 字段 | 约定 |
+| --- | --- |
+| `run_id`、`observation` | 该条件获准的运行 ID 及正式审查所引用的观察指针。整包 `runs[]` 仅作运行清单。无产品执行的 `reviewed_evidence` 使用当前获准的独立审查记录身份，仍按其要求引用受控的证明或原件。 |
+| `original` | `exact_json` 的同次原始运行 JSON 及其中的观察指针，例如 `evidence/browser.json#/W-KEY`，须与该条件获准的 `quality_evidence` 相同。该文件在 `captures` 中固定摘要；运行收据和被采用的观察须位于同一原件。 |
+| `instruction`、`execution_approval` | `exact_json` 的原次指令相对于送审根的位置，及独立执行批准的 `file`、`sha256`。批准文件从发布审批文件所在目录定位，且在送审根外。原冻结文件按原执行批准引用的路径，保存在原指令同目录下的相应位置。 |
+| `legacy_assertion_fields` | 复用没有结构化 `action.assertion.conditions` 的历史指令时，由发布审批逐一给出 `expected` 各字段在原 `action.assertion` 对象内的精确指针。脚本核对完整字段键集及值。已有结构化断言按原条件 ID 核对完整条件。 |
+
+校验器按原次门槛核对先批准、再冻结、随后在窗口内实际启动。原冻结计划须包含该条件的完整判据及与原指令相同的动作。运行收据和观察须与该条件的运行、候选、目标环境及状态匹配。当前发布计划可索引多个合格运行。复用步骤沿用其原次批准、冻结及适用范围；受影响项使用满足该项判据的新运行。
+
+一项错绑或缺证时，先从可信归档找回该条件获准的原指令、冻结、执行批准、同次原件及准确索引，复用其它仍有效的证据。找不到适用原件时，只补该条件及触发它所需的动作，按当前条件批准、冻结、执行并重新放行。仅恢复原件或索引时，保留原时点和原审批关联。
 
 ## 执行放行校验
 

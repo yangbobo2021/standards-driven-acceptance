@@ -502,6 +502,10 @@ def main():
         scope = ReleaseScope(validator)
         approval = scope.validate(record, args.release_approval, args.release_approval_sha256)
         if args.for_release and not validator.errors:
+            from validate_release_runs import validate_condition_runs
+
+            validate_condition_runs(scope, record, approval, args.release_approval)
+        if args.for_release and not validator.errors:
             from validate_release_quality import QualityContract
             from verify_deployment_snapshot import verify_deployment
 

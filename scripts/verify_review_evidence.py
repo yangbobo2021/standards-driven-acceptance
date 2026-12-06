@@ -11,44 +11,50 @@ from validate_assessment import parse_json, review_path, same_json
 from validate_execution_gate import authorize_retest, candidate_identity
 
 
-def execution_index(args):
-    root = args.root.resolve()
-    instruction_file = review_path(root, args.instruction)
-    run_file = review_path(root, args.run)
-    run_bytes = run_file.read_bytes()
-    run = parse_json(run_bytes.decode("utf-8"))
+def verify_execution(root, instruction_bytes, run, approval_path, approval_digest, candidate, environment):
+    """Reconcile an archived formal execution with its original authority at the original time."""
     if not isinstance(run, dict) or not isinstance(run.get("execution_gate"), dict):
         raise ValueError("run must contain the original execution_gate and started_at_ns")
     gate = run["execution_gate"]
     checked = gate["checked_at_ns"]
     if type(checked) is not int:
         raise ValueError("run must contain the original integer checked_at_ns")
-
     instruction, verified_gate = authorize_retest(
-        root, instruction_file.read_bytes(), args.execution_approval, args.execution_approval_sha256,
-        args.candidate, args.environment, checked_at_ns=checked,
+        root, instruction_bytes, approval_path, approval_digest, candidate, environment, checked_at_ns=checked,
     )
     if not same_json(gate, verified_gate):
         raise ValueError("run gate receipt differs from the original instruction, approval or freeze")
-    if (run["candidate"] != args.candidate or run["environment"] != args.environment
+    if (run["candidate"] != candidate or run["environment"] != environment
             or not same_json(run["action"], instruction["action"])):
         raise ValueError("run candidate, environment or action differs from the approved scope")
     started = run["started_at_ns"]
     if type(started) is not int or not checked <= started < verified_gate["expires_at_ns"]:
-        raise ValueError("actual start must be after the gate check and within the approved window")
-    # Read the approval projection from its verified bytes, independently of the submitter.
-    approval_bytes = args.execution_approval.resolve().read_bytes()
-    if sha256(approval_bytes).hexdigest() != args.execution_approval_sha256:
+        raise ValueError("actual start must be at or after the gate check and within the approved window")
+    approval_bytes = approval_path.resolve().read_bytes()
+    if sha256(approval_bytes).hexdigest() != approval_digest:
         raise ValueError("the execution approval changed during review")
     approval = parse_json(approval_bytes.decode("utf-8"))
+    return instruction, verified_gate, approval["freeze"]["file"]
+
+
+def execution_index(args):
+    root = args.root.resolve()
+    instruction_file = review_path(root, args.instruction)
+    run_file = review_path(root, args.run)
+    run_bytes = run_file.read_bytes()
+    run = parse_json(run_bytes.decode("utf-8"))
+    _, verified_gate, freeze_file = verify_execution(
+        root, instruction_file.read_bytes(), run, args.execution_approval, args.execution_approval_sha256,
+        args.candidate, args.environment,
+    )
     return {
         "status": "verified",
         "scope": verified_gate["scope"],
-        "started_at_ns": started,
+        "started_at_ns": run["started_at_ns"],
         "files": {
             "instruction": {"path": args.instruction, "sha256": verified_gate["instruction_sha256"]},
             "approval": {"path": str(args.execution_approval), "sha256": args.execution_approval_sha256},
-            "freeze": {"path": approval["freeze"]["file"], "sha256": verified_gate["frozen_plan_sha256"]},
+            "freeze": {"path": freeze_file, "sha256": verified_gate["frozen_plan_sha256"]},
             "run": {"path": args.run, "sha256": sha256(run_bytes).hexdigest()},
         },
     }

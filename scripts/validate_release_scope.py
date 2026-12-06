@@ -48,8 +48,8 @@ class ReleaseScope:
             if sha256(raw).hexdigest() != pinned_digest:
                 raise ValueError("approval digest differs from --release-approval-sha256")
             approved = self.object(parse_json(raw.decode("utf-8")))
-            if type(approved["schema_version"]) is not int or approved["schema_version"] != 1:
-                raise ValueError("expected release approval schema_version 1")
+            if type(approved["schema_version"]) is not int or approved["schema_version"] not in (1, 2):
+                raise ValueError("expected release approval schema_version 1 or 2")
             for field in ("approval_ref", "approved_by", "independent_reviewer", "submitted_by"):
                 self.validator.text(approved.get(field), f"{path}/approval/{field}")
             expect(approved["submitted_by"] not in (approved["approved_by"], approved["independent_reviewer"]),
