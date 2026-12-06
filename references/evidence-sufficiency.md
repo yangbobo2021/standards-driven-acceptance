@@ -101,12 +101,12 @@ python3 scripts/validate_prefreeze.py /path/to/draft-root review/answer.json \
   --approval /independent/plan-approval.json --approval-sha256 "$approved_digest" \
   --repair-index 0 --handoff handoff/answer.json
 
-# 草案修订并复核后，冻结前逐项校验
+# 草案修订并复核后，冻结前逐项校验范围和原始证据
 python3 scripts/validate_prefreeze.py /path/to/draft-root review/answer.json \
-  --approval /independent/plan-approval.json --approval-sha256 "$approved_digest" --require-scope
+  --approval /independent/plan-approval.json --approval-sha256 "$approved_digest" --require-evidence
 ```
 
-整改模式核对检查 ID、文件和父路径是否与批准登记一致，输出 `ready_for_draft_edit` 时才可按该版文件起草修改。若提供接手记录，须保持项目、义务和位置一致。冻结模式核对版本依据和声明，并逐条核对覆盖表、实际登记及完整批准定义。已存在且定义有效的检查漏登记时，只补覆盖表对应 ID，保留适用的既有原件。任一必验项缺失、错绑或定义变化都阻断。正式冻结使用同时带有 `ready_for_freeze` 和 `scope_validation: verified` 的结果，记录核对过的范围、计划、审查记录和批准摘要。旧版批准仍可用于历史检查，输出的范围状态为 `not_checked`。冻结时使用同一批字节，材料改动后重新校验。校验器为只读，实际冻结和执行授权依据[执行门槛](execution-gate.md)另行记录。
+整改模式核对检查 ID、文件和父路径是否与批准登记一致，输出 `ready_for_draft_edit` 时才可按该版文件起草修改。若提供接手记录，须保持项目、义务和位置一致。冻结模式使用[版本 3 原始证据批准](prefreeze-evidence.md)，核对版本、声明、登记计划及覆盖，并从实际原件重算必验判据。已存在且定义有效的检查漏登记时，只补对应 ID，保留适用的既有原件。正式冻结使用同时带有 `ready_for_freeze`、`scope_validation: verified` 和 `evidence_validation: verified` 的结果。旧版批准可用于历史检查。冻结时使用校验过的同一批字节，任何材料改动后重新校验。实际冻结和执行授权依据[执行门槛](execution-gate.md)另行记录。
 
 ## 逐项复核
 

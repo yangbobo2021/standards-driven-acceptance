@@ -9,6 +9,7 @@ from pathlib import Path
 import sys
 
 from validate_assessment import parse_json, same_json
+from validate_prefreeze_evidence import check_evidence, validate_contract
 from validate_prefreeze_repair import draft_json, parent_object, validate_child_key, validate_location
 from validate_prefreeze_scope import check_scope, validate_scope_contract
 
@@ -41,9 +42,9 @@ def read_approval(root, path, expected):
         raise ValueError("approval digest differs from --approval-sha256")
     approval = parse_json(raw.decode("utf-8"), parse_float=Decimal)
     if (not isinstance(approval, dict) or type(approval.get("schema_version")) is not int
-            or approval["schema_version"] not in (1, 2) or approval.get("kind") != "prefreeze_plan"):
-        raise ValueError("expected prefreeze_plan approval schema_version 1 or 2")
-    if approval["schema_version"] == 2:
+            or approval["schema_version"] not in (1, 2, 3) or approval.get("kind") != "prefreeze_plan"):
+        raise ValueError("expected prefreeze_plan approval schema_version 1, 2 or 3")
+    if approval["schema_version"] >= 2:
         validate_scope_contract(approval.get("scope"))
     elif "scope" in approval:
         raise ValueError("a scope contract requires prefreeze_plan approval schema_version 2")
@@ -59,6 +60,10 @@ def read_approval(root, path, expected):
                     or not named(item["file"]) or not isinstance(item["parent_pointer"], str)
                     or not isinstance(item["definition"], dict)):
                 raise ValueError(f"approval obligation {basis!r}, check {key!r}: supply file, parent_pointer and definition")
+    if approval["schema_version"] == 3:
+        validate_contract(approval.get("evidence"), obligations)
+    elif "evidence" in approval:
+        raise ValueError("a raw evidence contract requires prefreeze_plan approval schema_version 3")
     return approval
 
 
@@ -169,6 +174,7 @@ def main():
     cli.add_argument("--approval", required=True, type=Path)
     cli.add_argument("--approval-sha256", required=True)
     cli.add_argument("--require-scope", action="store_true", help="require version 2 scope approval for a formal freeze")
+    cli.add_argument("--require-evidence", action="store_true", help="require version 3 raw evidence approval for a formal freeze")
     cli.add_argument("--repair-index", type=int, help="validate this finding before applying an automated draft edit")
     cli.add_argument("--handoff", help="optional handoff JSON relative to the draft root, for repair mode")
     args = cli.parse_args()
@@ -180,12 +186,14 @@ def main():
         review, digest = draft_json(root, args.review)
         scope_files = {}
         scope_status = "not_checked"
+        evidence_files = {}
+        evidence_status = "not_checked"
         if not isinstance(review, dict) or review.get("id") != approval["project"]:
             issues, files = [issue("project_mismatch", args.review, "/id", "use this project's independent approval")], {}
         elif args.repair_index is not None:
             issues, files = check_repair(root, approval, review, args.review, args.repair_index, args.handoff)
         else:
-            if approval["schema_version"] == 2:
+            if approval["schema_version"] >= 2:
                 scope_issues, scope_files = check_scope(root, approval["scope"])
                 scope_status = "blocked" if scope_issues else "verified"
             elif args.require_scope or "scope_sources" in review:
@@ -194,12 +202,21 @@ def main():
                 scope_status = "blocked"
             else:
                 scope_issues = []
+            evidence_issues = []
+            if approval["schema_version"] == 3:
+                evidence_issues, evidence_files = check_evidence(root, approval["evidence"])
+                evidence_status = "blocked" if evidence_issues else "verified"
+            elif args.require_evidence:
+                evidence_issues = [issue("missing_evidence_approval", args.review, "/coverage",
+                                         "obtain independent version 3 approval for the candidate and required raw evidence")]
+                evidence_status = "blocked"
             coverage_issues, files = check_freeze(root, approval, review, args.review)
-            issues = scope_issues + coverage_issues
+            issues = scope_issues + evidence_issues + coverage_issues
         status = "blocked" if issues else ("ready_for_freeze" if args.repair_index is None else "ready_for_draft_edit")
         result = {"status": status, "issues": issues, "plan_sha256": files, "review_sha256": digest,
                   "approval_sha256": args.approval_sha256, "scope_sha256": scope_files,
-                  "scope_validation": scope_status}
+                  "scope_validation": scope_status, "evidence_sha256": evidence_files,
+                  "evidence_validation": evidence_status}
     except (OSError, RuntimeError, ValueError, InvalidOperation) as error:
         result = {"status": "invalid", "reason": str(error)}
     print(json.dumps(result, ensure_ascii=False, sort_keys=True))

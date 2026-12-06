@@ -11,22 +11,28 @@ import sys
 from validate_assessment import parse_json, pointer_value, review_path
 
 
-def draft_json(root, name, *, parse_float=None):
-    if (not isinstance(name, str) or not name.endswith(".json") or name != name.strip()
+def draft_file(root, name):
+    if (not isinstance(name, str) or name != name.strip()
             or re.search(r"[\\#*\x00-\x1f\x7f]", name)
             or any(part in ("", ".", "..") for part in name.split("/"))):
+        raise ValueError("/file: expected one exact relative path")
+    path = root
+    for component in name.split("/"):
+        if not any(entry.name == component for entry in path.iterdir()):
+            raise FileNotFoundError(f"no exact directory entry for {component!r}")
+        path = path / component
+        if path.is_symlink():
+            raise ValueError(f"symbolic link alias at {component!r}")
+    if not path.is_file():
+        raise ValueError("expected a regular file")
+    return path
+
+
+def draft_json(root, name, *, parse_float=None):
+    if not isinstance(name, str) or not name.endswith(".json"):
         raise ValueError("/file: expected one exact relative JSON path")
     try:
-        path = root
-        for component in name.split("/"):
-            if not any(entry.name == component for entry in path.iterdir()):
-                raise ValueError(f"no exact directory entry for {component!r}")
-            path = path / component
-            if path.is_symlink():
-                raise ValueError(f"symbolic link alias at {component!r}")
-        if not path.is_file():
-            raise ValueError("expected a regular JSON file")
-        raw = path.read_bytes()
+        raw = draft_file(root, name).read_bytes()
         document = parse_json(raw.decode("utf-8"), parse_float=parse_float)
     except (OSError, RuntimeError, ValueError) as error:
         raise ValueError(f"/file {name}: {error}") from error
